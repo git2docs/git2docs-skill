@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.34.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.35.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -373,7 +373,14 @@ not inferred from silence.
    the end of a pass to see what you skipped. Working from your own sense of
    what matters samples the pages you already trust.
 
-5. **`end_validation({ session_id, verdict, recommendation, recommendation_reason })`**
+5. **Name the regeneration set, and decide what git2docs flags.** Before you
+   close, `mark_for_regeneration` every section the next run must rewrite (or
+   pass the same list as `end_validation`'s `regenerate` field), then
+   `list_regeneration_recommendations` and `decide_regeneration_recommendation`
+   every one. See **The regeneration set** below — it is how a pass ends with
+   the next run writing exactly what you found, and nothing you did not.
+
+6. **`end_validation({ session_id, verdict, recommendation, recommendation_reason })`**
    — `verdict` is your call on the PASS: `clean` (checked, nothing to fix),
    `findings_filed`, or `incomplete` (stopped early). A `clean` verdict is
    refused while a regeneration is in flight, **and while any regenerable
@@ -383,10 +390,71 @@ not inferred from silence.
    Either read it and `record_section_checked`, or close the pass as
    `findings_filed` / `incomplete`, which is what it is. `recommendation` is your call on
    the RELEASE — see **Concluding the loop**. Both are required; they are
-   different judgements and the second is the one the maintainer acts on. Only a
+   different judgements and the second is the one the maintainer acts on. It
+   is also refused while the **regeneration set** is not empty — a section you
+   declared that no run has rewritten yet, or a recommendation nobody decided.
+   Only a
    pass closed `clean` puts a zero on the maintainer's convergence chart, which
    is why fixing your own findings and stopping leaves the trend unfinished —
    see **If you fixed it yourself, confirm it before you recommend `lock`**.
+
+## The regeneration set — name what the next run writes
+
+A regeneration that rewrites sections nobody asked it to breaks about one in
+ten of them. On one release a whole-page pass rewrote 56 sections no finding
+pointed at, and the next pass spent itself re-finding errors the run had just
+minted. So the run no longer guesses its targets from which pages carry
+findings: **you declare them**, git2docs checks what you missed, and the
+maintainer's Regenerate writes exactly that set.
+
+**Declare** with `mark_for_regeneration({ sections: [...] })`. Each entry names
+one `section_id` (from `get_page`) — or a whole `page_slug`, only for an input
+change — with a `reason_kind`, a `reason_ref` and a one-line `note` the
+maintainer reads on the Regenerate panel:
+
+- **`finding`** (`reason_ref`: the finding id) — a section carrying your
+  finding. Applied findings join the set by themselves; naming them is harmless.
+- **`fact`** (`reason_ref`: the fact key, or the brief correction id) — a
+  section a fact change reaches that carries **no** finding. When you correct
+  or retire a fact you have just read every section reproducing the old claim.
+  Name them; that is the case nothing else catches. A section named for a fact
+  that is not in force yet (a pending learned fact, or an anchored fact not yet
+  committed to `docs/docsync-context.yaml`) is **held** — left out of the run
+  and shown to the maintainer with the fact it waits on — instead of being
+  rewritten on the old input.
+- **`input`** (`reason_ref`: the hint path, or `"guidance"`) — the sections a
+  hint or guidance you added is FOR. Here, and only here, `page_slug` may name
+  the whole page.
+
+Frozen sections are refused (`reset_ownership` first, if it should
+regenerate). `provenance` items are git2docs' own: when a file a section cites
+changed since it was written, the section is added to the set and that cannot
+be dismissed. Re-declaring is a no-op.
+
+**Decide what git2docs flags.** `list_regeneration_recommendations` (also run
+at `end_validation`) lists sections whose inputs moved but that you did not
+name: the sentence a retired or corrected fact, or a brief correction, took
+away still matches the section's text (`fact_literal`, `brief_literal`), or a
+page was marked for resync by a hint and you named none of its sections
+(`hint`). A match is a token, not a judgement. **Re-read the section**, then
+`decide_regeneration_recommendation` each one — or pass a `section_id` to
+decide every flag on that section at once:
+
+- **`add`** — it still carries the old claim. It joins the set with the reason
+  the flag named.
+- **`dismiss`** — it is already right, and **evidence is required**: `{ src:
+  "path/file.go:120", match: "<the text at that line>" }`, which git2docs
+  re-reads at the release's ref and refuses if it does not resolve, or `{
+  fact_key }` naming a fact in force that makes the flag moot. A reason with no
+  evidence is refused. Dismissals are published, with their evidence, on the
+  certificate — dismiss only what you can show.
+
+**An empty set is the goal.** A pass with nothing to declare and nothing
+undecided, after the last run wrote everything the set named, is the pass that
+can close `clean` and earn the certificate. Until then the loop is: declare,
+decide, recommend `regenerate`, and on the next pass read **only what that run
+wrote** — the sections it did not touch keep their text and their examinations,
+so there is nothing to re-check there.
 
 ## Choosing the right channel
 
@@ -1094,9 +1162,15 @@ last run: a hint you fixed still reads as dead until the next regeneration.
 
 ## Choosing between a regeneration and a direct edit
 
-A regeneration is **all-or-nothing per page**: it rewrites every unfrozen
-section on every page it touches, not only the sections carrying findings. That
-one fact decides this.
+A whole-page regeneration is **all-or-nothing per page**: it rewrites every
+unfrozen section on every page it touches, not only the sections carrying
+findings. That one fact decides this.
+
+**The declared set changes the arithmetic.** Where the maintainer's Regenerate
+offers "only the sections the agent declared" (being rolled out repo by repo),
+a run writes exactly the sections in **The regeneration set** and re-rolls
+nothing else, so the damage term below shrinks to the sections you named. Name
+the set first; the reasoning below is for runs that are still page-scoped.
 
 - Its **benefit** scales with the findings a run can fix.
 - Its **damage** scales with the correct sections it re-rolls, some of which come
@@ -1139,9 +1213,10 @@ start of a pass on a new release.
 The arithmetic above prices one cost — correct sections re-rolled. There is a
 second one, and on a pass that has accumulated work it is the larger.
 
-A regeneration comes in three shapes, and they are not the same act:
+A regeneration comes in four shapes, and they are not the same act:
 
-- **one page** (a resync) and **`all`** (every page, no re-plan) MUTATE the
+- **the declared set** (exactly the sections in **The regeneration set**),
+  **one page** (a resync) and **`all`** (every page, no re-plan) MUTATE the
   live set of pages. Nothing is rebuilt, so every section keeps its identity
   and everything attached to it is untouched.
 - **`replan`** runs the full pipeline and may change the table of contents. It
@@ -1257,7 +1332,7 @@ the RELEASE, as distinct from `verdict`, which is your call on the pass:
 | `recommendation` | means |
 |---|---|
 | `lock` | Nothing further is worth doing. Freeze it. |
-| `regenerate` | Fixes are staged (applied findings, committed facts) and need a run. |
+| `regenerate` | Fixes are staged (applied findings, committed facts) and need a run — and you have declared the set and decided every recommendation, so the run writes exactly that. |
 | `keep_validating` | You are not finished — more passes to come. |
 | `blocked` | You need the maintainer before you can continue. |
 
@@ -1498,6 +1573,11 @@ the two statements apart in your summary and make both.
   `dismiss_finding` any open finding the change already satisfied (`list_findings`
   shows the set). Applying a moot finding wastes a regen, and a stale correction
   written to the brief/facts persists — so dismiss, don't blanket-Apply.
+- **Name the set; never let the run guess.** Declare every section the next
+  regeneration must write (`mark_for_regeneration`), including the ones a fact
+  change reaches that carry no finding, and decide every recommendation
+  git2docs raises — dismissals need `src` + `match` or a live `fact_key`. An
+  empty set is what convergence looks like.
 - **Close the session.** Always `end_validation` with a verdict; use `clean` only
   when no regeneration is in flight. Never open a session just to change what
   the maintainer's panel says.
