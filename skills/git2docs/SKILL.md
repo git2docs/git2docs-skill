@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.35.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.36.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -362,8 +362,10 @@ not inferred from silence.
      how carefully you read it. Record as you go, not in a batch at the end — a
      pass that dies mid-way keeps the coverage it earned.
 
-3. Report through the **right channel** (see the guide below) — including
-   **anchored facts** for exact strings no extractor grounds.
+3. Report through the **right channel**. First decide **fact or finding** (see
+   **A fact is about the product; a finding is about the page**): knowledge
+   goes into `docs/docsync-context.yaml`; a finding is only for a page that got
+   wrong what its inputs already say, or a page whose form is wrong.
 
 4. **`list_coverage_gaps`** — undocumented public modules (your sufficiency
    checklist). For a gap git2docs should document, `report_finding({ module, … })`.
@@ -456,16 +458,110 @@ decide, recommend `regenerate`, and on the next pass read **only what that run
 wrote** — the sections it did not touch keep their text and their examinations,
 so there is nothing to re-check there.
 
+## A fact is about the product; a finding is about the page
+
+Every wrong claim you find is one of two things, and deciding which comes
+before any tool call.
+
+**A fact is about the product.** If the truth is missing from git2docs' inputs,
+or an input carries a falsehood, you have found a **knowledge gap**. You write
+the knowledge into `docs/docsync-context.yaml` in the maintainer's checkout,
+and the maintainer's commit is the approval. There are three homes:
+
+| the claim is | goes under | checked against the code |
+|---|---|---|
+| provable at a line or a range (`path:line`, `path:a-b`) | `facts:` | every generation; dropped when the match goes |
+| a product decision or policy ("upstream Kubernetes is not supported") | `constraints:`, with `pages:` | no; reviewed through git |
+| behaviour of something outside the repo (OpenShift, an upstream proxy) | `external:` | no; reviewed through git |
+
+Then:
+
+1. **`report_fact({ kind, key, value, src?, match?, note?, pages })`**, with
+   `kind` = `fact`, `constraint` or `external`, so git2docs knows the entry is
+   coming. A `fact` needs `src`.
+2. **`mark_for_regeneration`** the sections carrying the old claim, with
+   `reason_kind: "fact"` and the entry's key as `reason_ref`. They are **held**
+   until the entry is in the committed file, so nothing regenerates on the old
+   input.
+3. Tell the maintainer what to commit (and, for a tag-tracked release, that the
+   tag has to move to it).
+
+This includes behaviour, not only names and labels. "WaitingForLocks is woken
+by a ProtectionRequest watch, `failoverrequest_controller.go:586`" and "the
+failover POST returns 201, `operations.py:345`" are facts: you proved them at a
+line, so they go in the file, not in finding prose.
+
+**A finding is about the page.** File one only when:
+
+| the finding is | what happens |
+|---|---|
+| **a slip**: the page contradicts an input that **already** carries the right answer | `report_finding` with **`grounded_by`** naming that input; its text goes into the section's next rewrite, once |
+| **composition**: accurate, but the form fails to communicate | `report_finding({ kind: "composition" })` (see **Figures are claims too**) |
+| **structure or coverage**: a page to add, split, rename, remove, a missing topic | `propose_toc_change`, a coverage-gap `report_finding({ module })`, `add_section` |
+
+**`grounded_by` is required** for `inaccurate`, `outdated` and
+`contradicts_code`. It names the input that already says the right thing: an
+anchored fact key, a `constraints:` or `external:` key, or an extracted surface
+item from `get_page_claims`. git2docs checks that it exists and refuses the
+finding without one: **if no input carries the truth, it is a knowledge gap, not
+a page error**. Write the fact instead.
+
+**A finding never creates a fact.** git2docs no longer turns an applied finding
+into a learned fact or a brief correction (spec 155). That is the point: those
+stores grew to hundreds of entries nobody re-checked, and the right answers sat
+there unconfirmed while the pages kept repeating the errors.
+
+### A slip is answered once
+
+A slip finding goes into its section's **next rewrite, whatever triggers it**
+(your finding, a fact change, a hint), and is used up there. You do not re-file
+findings to protect later runs: the inputs are already right by definition, so
+a later rewrite starts from correct inputs.
+
+**A slip that comes back is not a slip.** If the same section contradicts the
+same `grounded_by` input again after it was rewritten, the input is not reaching
+or not convincing the generator, and `report_finding` will say so. Fix the
+input, not the page:
+
+- the anchored fact's `note` is unclear or argues against itself;
+- its `pages:` leaves this page out, so it never reaches this page's prompt;
+- the page is not pointed at the code (`add_source_hints`);
+- the claim is buried among too many inputs (an overloaded page: split it).
+
+### What you may write into the file
+
+- **Never invent a decision.** A `constraints:` entry records something the
+  maintainer told you or the repo's own documentation states. Say which in the
+  entry. The maintainer reviewing the diff is the check, so make it easy to
+  check.
+- **Every `constraints:` and `external:` entry says where it came from**: who
+  declared it, why, and when. Nothing re-checks these against the code. When you
+  later find a line that contradicts one, it has become a `facts:` case: correct
+  or remove it.
+- **A note cites every line it relies on.** An anchored fact re-verifies its
+  `match`, **not its `note`**. A note that describes behaviour from one line
+  while the behaviour lives in three keeps grounding wrongly while its `match`
+  still resolves. An audit found eight such notes in one repo, one of which
+  ("describing this phase as watch-driven is WRONG") cost a 47-section
+  regeneration. When you write a note, cite each `path:line` it depends on;
+  when you validate a page, re-read the notes of the anchored facts that page
+  draws on, not just their values.
+
 ## Choosing the right channel
 
 Using the right channel is the whole game — don't collapse everything into
 `report_finding` prose.
 
-- **Wrong claim in an existing page** → `report_finding({ section_id, kind,
-  detail, suggested_fix? })`. `kind` ∈ inaccurate, outdated, broken_example,
-  contradicts_code, misleading, insufficient, missing_topic. Put the **evidence**
-  in `detail` (the command you ran, the file+line you read, the exact mismatch).
-  Apply regenerates that section from code.
+- **Wrong claim, and the inputs lack the truth** → it is a **fact**. Write it
+  into `docs/docsync-context.yaml` (`facts:`, `constraints:` or `external:`),
+  `report_fact` it, and `mark_for_regeneration` the sections that carry the old
+  claim. See **A fact is about the product** above.
+- **Wrong claim, and an input already carries the truth** (a slip) →
+  `report_finding({ section_id, kind, grounded_by, detail, suggested_fix? })`.
+  `kind` ∈ inaccurate, outdated, broken_example, contradicts_code, misleading,
+  insufficient, missing_topic; `grounded_by` is required for inaccurate,
+  outdated and contradicts_code. Put the **evidence** in `detail` (the command
+  you ran, the file+line you read, the exact mismatch).
 - **Figure that is ACCURATE and still fails to communicate** →
   `report_finding({ section_id, kind: "composition", detail })`. The wrong form,
   a missing part, an unlabelled axis, a step out of order. See **Figures are
@@ -474,12 +570,12 @@ Using the right channel is the whole game — don't collapse everything into
 - **Undocumented module** (from `list_coverage_gaps`, no page at all) →
   `report_finding({ module, kind: "missing_topic", detail })`. Apply materialises
   a page grounded in that module. (Provide exactly one of `section_id` or `module`.)
-- **Exact string no extractor derives** — an object/namespace/label name, an
-  artifact name, a compatibility claim → **`report_fact`** (see the next
-  section). This is the *durable* fix; don't bury such a string in finding prose.
-  **"No extractor derives" is the whole condition** — if the claim is the
-  EXISTENCE of a command, subcommand or flag, git2docs already has it and the
-  call is refused. See **A fact is not for something we already extract**.
+- **Anything true about the product that no extractor derives** — a name, a
+  label, a default, a status code, a behaviour, a compatibility claim, a
+  decision → **`report_fact`** with the right `kind`, plus the file entry. If
+  the claim is the EXISTENCE of a command, subcommand or flag, git2docs already
+  has it and the call is refused. See **A fact is not for something we already
+  extract**.
 - **Page fabricating because it wasn't pointed at its code** →
   `add_source_hints({ space_slug, page_slug, hints })` → the page re-synthesizes
   grounded in that code; the hints persist across future regens.
@@ -617,9 +713,9 @@ So:
 
 - **Inventory claims are not facts.** "`zone-credential` has create, rotate,
   inspect and delete", "`create` requires `--zone`" — `get_page_claims` already
-  shows these as an extracted surface. Fix the grounding: `add_source_hints` to
-  put the declaring file in front of the generator, or `report_finding` against
-  the page. If the surface is itself wrong or incomplete, that is
+  shows these as an extracted surface. A page that gets one wrong is a **slip**:
+  `report_finding` with `grounded_by` naming the surface item, and
+  `add_source_hints` if the page is not pointed at the declaring file. If the surface is itself wrong or incomplete, that is
   `report_product_gap` against git2docs — the more useful report, and the one a
   fact would have buried.
 - **Value claims still are facts, and this does not touch them.** The surface
@@ -780,6 +876,10 @@ current:
      two up). Resolution then pins the fact to the occurrence nearest `near`, so
      it identifies one option and a rename drops it loudly instead of
      re-anchoring to the wrong one.
+   - **Cite every line a `note` relies on.** Only `match` is re-verified; a
+     note describing behaviour from one line while the behaviour spans three
+     keeps grounding wrongly with a valid match. See **What you may write into
+     the file**.
    - **Name the pages a fact bears on**, on `report_fact` and in the file:
      `pages: [configuration, cli-reference]` (slugs from `list_pages`). A fact
      with no page scope goes into the prompt for *every* page and re-rolls
@@ -802,6 +902,29 @@ described in *Bootstrap the anchored facts* above (`get_facts` hands back the
 same canonical text, so either source works once you're connected).
 
 ### Audit the LEARNED facts too — nothing else does
+
+**These stores are legacy.** Under spec 155 an applied finding no longer becomes
+a learned fact or a brief correction, so nothing new arrives in either. What is
+there was minted before, and **the target is zero**: every entry either moves
+into `docs/docsync-context.yaml` or is retired. The tools below are how you
+migrate it. Do it as part of a normal pass, in batches, with evidence:
+
+- an in-force fact you can prove, or one an anchored fact already covers:
+  write or find the file entry, then `promote_fact` (it retires the learned copy
+  once the value lands);
+- a pending, wrong or duplicate fact: `propose_fact_retraction` with evidence
+  (`promote_fact` refuses pending facts, so a provable pending one goes into the
+  file first, then is proposed for retraction as "now in the file as `<key>`");
+- a decision or another tool's behaviour: write it under `constraints:` or
+  `external:`, then retire the learned fact the same way;
+- brief corrections: list them for the maintainer, who retires them on the
+  Findings page.
+
+The maintainer can now approve your cases in bulk, so file them all.
+
+**Do not use `apply_correction` to fix a legacy entry.** It rewrites the
+sentence in place, which keeps the claim in the store this migration is
+emptying. Put the corrected claim in the file and retire the entry instead.
 
 Anchored facts are half of what grounds synthesis. The other half is what
 git2docs **learned** from findings the maintainer applied: one sentence per
@@ -901,8 +1024,8 @@ The anchored file has none of these, and not because anyone was careful: a
 release branch inherits it, edits it incrementally, and git2docs reads it from
 *that* checkout. Git does the versioning. So **the only way a learned fact gets
 a release is to move it into the repo**, and doing that is part of a normal
-pass — not a cleanup project you schedule for later. Everything an Apply mints
-lands in the unversioned store; this is what drains it.
+pass — not a cleanup project you schedule for later. Everything an Apply minted
+landed in the unversioned store; this is what drains it.
 
 `list_learned_facts` returns them **in promotion order**, and the first rank is
 the one to clear: `promotability: "anchor_staged"` means git2docs has **already
@@ -961,7 +1084,13 @@ half on promotion. `list_learned_facts` flags those with
 with a release and no checker beats a checker on a fact that grounds the wrong
 release — but say what was lost.
 
-### And the BRIEF — the third place an Apply writes
+### And the BRIEF — the third place an Apply wrote
+
+Apply no longer writes here either (spec 155). The brief is derived by
+git2docs from the repo, and the corrections below are legacy. What stays is
+product identity: who it is for and what it does. Every technical claim in a
+correction belongs in the file instead; once it is there, list the correction
+for the maintainer to retire.
 
 An Apply writes in two places, not one. The learned fact above is the first.
 The second is the **product brief**, and it is the stronger of the two: the
@@ -1253,6 +1382,11 @@ Two related facts worth knowing, because maintainers ask:
   follow the tag; learned facts are held against the repository.
 
 ## `applied` means accepted, NOT fixed
+
+*Under spec 155 an Apply writes no learned facts and no brief corrections: a
+slip finding feeds its section's next rewrite once, and structure findings act
+as before. What follows about the brief and learned facts describes the legacy
+stores you are migrating.*
 
 Applying is two acts now, and the gap between them is where an agent goes wrong.
 
@@ -1553,16 +1687,22 @@ the two statements apart in your summary and make both.
 - **Evidence, not vibes.** Every finding and every fact must be grounded in
   something you actually ran or read — quote the command / file / line. Anchor
   every fact (`src`) or it won't ground.
-- **Right channel.** Wrong claim → finding; un-derivable exact string → fact;
-  missing derivable topic → section / coverage gap; structure → toc proposal;
-  platform limitation → product gap.
+- **Fact or finding first.** The inputs lack the truth → write it into
+  `docs/docsync-context.yaml` (`facts:` / `constraints:` / `external:`),
+  `report_fact`, and `mark_for_regeneration`. An input already has it → a slip
+  finding with `grounded_by`. Missing derivable topic → section / coverage gap;
+  structure → toc proposal; platform limitation → product gap. A finding never
+  creates a fact.
+- **A repeated slip is an input problem.** Same section, same `grounded_by`,
+  after a rewrite: fix the input (note, `pages:`, hints, page size), never file
+  the finding again.
 - **Root cause before Apply.** An Apply writes no page text, so **a regeneration
   cannot overwrite it** — a regeneration is what makes it take effect. Route to
   the durable fix first for the real reason: a brief correction outranks the
   repository on every page, permanently, and nothing re-checks it against the
   code. Wrong/stale code or a misleading comment → fix the **repo** (cheap regen
-  — only pages reading that file re-synth); un-derivable exact string →
-  **`report_fact`**. Reserve `report_finding` → Apply for a genuine synthesis
+  — only pages reading that file re-synth); knowledge the inputs lack →
+  **the file plus `report_fact`**. Reserve `report_finding` → Apply for a genuine synthesis
   error over correct code. When you summarize, **recommend Apply LAST** — repo
   fixes + facts + one regen first, so one regeneration does the work of two.
 - **Prefer the sustaining fix.** Re-ground (`add_source_hints`) or capture a fact
