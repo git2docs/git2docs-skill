@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.36.1** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.36.2** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -505,6 +505,15 @@ anchored fact key, a `constraints:` or `external:` key, or an extracted surface
 item from `get_page_claims`. git2docs checks that it exists and refuses the
 finding without one: **if no input carries the truth, it is a knowledge gap, not
 a page error**. Write the fact instead.
+
+**Check that the fact reaches the page.** A fact that declares `pages:` is
+rendered only into those pages. If the page you are filing on is not in its
+`pages:`, the generator never saw the fact there, so this is an input gap and
+not a slip: a rewrite from the same inputs repeats the error. `report_finding`
+still files it, but returns `fact_scope_miss: { fact, pages, add_page }`. Add
+`add_page` to that fact's `pages:` in `docs/docsync-context.yaml` (the
+maintainer commits it), keep the section in the regeneration set, and list the
+scope change in your end-of-pass summary.
 
 **A finding never creates a fact.** git2docs no longer turns an applied finding
 into a learned fact or a brief correction (spec 155). That is the point: those
