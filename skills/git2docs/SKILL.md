@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.36.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.36.1** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -917,8 +917,10 @@ migrate it. Do it as part of a normal pass, in batches, with evidence:
   file first, then is proposed for retraction as "now in the file as `<key>`");
 - a decision or another tool's behaviour: write it under `constraints:` or
   `external:`, then retire the learned fact the same way;
-- brief corrections: list them for the maintainer, who retires them on the
-  Findings page.
+- brief corrections: **leave them alone, and do not ask the maintainer about
+  them.** git2docs retires them with a server-side cleanup that re-derives the
+  brief from the repository (spec 155). If a technical claim in one is true and
+  missing from the file, put it in the file; that is all.
 
 The maintainer can now approve your cases in bulk, so file them all.
 
@@ -1084,51 +1086,31 @@ half on promotion. `list_learned_facts` flags those with
 with a release and no checker beats a checker on a fact that grounds the wrong
 release — but say what was lost.
 
-### And the BRIEF — the third place an Apply wrote
+### The BRIEF is derived — not yours, and not the maintainer's
 
-Apply no longer writes here either (spec 155). The brief is derived by
-git2docs from the repo, and the corrections below are legacy. What stays is
-product identity: who it is for and what it does. Every technical claim in a
-correction belongs in the file instead; once it is there, list the correction
-for the maintainer to retire.
+The product brief is built by git2docs from the repository each time it reads
+a release: the README and code, plus the `product:` section of
+`docs/docsync-context.yaml` (name, one-liner, audience, audience level,
+deployment model), which overrides what it infers. **Nobody edits, corrects or
+retires anything in it** (spec 155):
 
-An Apply writes in two places, not one. The learned fact above is the first.
-The second is the **product brief**, and it is the stronger of the two: the
-brief is rendered with **strict authority** in every page prompt, so one
-sentence in it outranks the repository on every page until someone removes it.
-Nothing re-checks it against the code, ever.
+- `apply_correction` refuses a brief correction.
+- The maintainer has no brief editor and no brief-corrections panel. **Never ask
+  them to edit the brief or retire a correction**: they never wrote it, and
+  the dashboard has no way to do it.
+- The legacy corrections Apply once wrote are retired by git2docs itself, with
+  a cleanup that re-derives the brief and reverts nothing.
 
-**`list_brief_corrections`** is the register — every sentence an Apply wrote
-into the brief, with the finding it came from and the date it landed.
+**If the product description or another identity field is wrong**, fix the
+source: the README, or `product:` in `docsync-context.yaml`. The maintainer
+commits, and the next derivation picks it up. A technical claim never belongs
+in the brief; it belongs under `facts:`, `constraints:` or `external:`.
 
-**This is where a page that keeps coming back wrong usually lives.** When the
-code is right, the anchored fact is right, the extracted surface is right, and
-the page still repeats an old claim, read this list before re-deriving
-anything. A correction accepted months ago is still asserting it.
-
-Two shapes, and only one of them has a signal:
-
-- **Stale** — true when filed, overtaken by the code since. `contradicts_code`
-  (the correction names a CLI flag no command in the extracted surface
-  declares) and `source_changed` (a file its findings cited has changed by
-  content hash) both point here. Treat either as a pointer to READ, never a
-  verdict — neither knows whether the sentence is still true, and
-  `contradicts_code` is absent entirely unless the surface is complete, so its
-  silence proves nothing.
-- **Wrong from the start** — never true on any commit. No signal reveals this.
-  Only reading the finding against the code does, and that is your job.
-
-`still_in_force` says whether the current brief carries it verbatim. Retiring
-one is the maintainer's call — report the id, the text, and the code that
-contradicts it, and let them act.
-
-A worked example, because this one is easy to get half right: a correction
-pinned `current head: 022_add_reconcile_operation_type` into a deployment
-workflow. The head is 025 now. Retiring the correction restores what it
-replaced — `021` — which is also wrong. The fix was not to retire it but to
-edit the entry so it names no head at all: "apply any new Alembic migrations"
-is true forever, and naming the head guarantees the same bug next release.
-**When a correction pins a value that moves, the fix is to stop pinning it.**
+`list_brief_corrections` remains a history read. When a page keeps repeating an
+old claim and the inputs are right, it is still worth reading: a legacy
+correction may be the reason, and the fix is the same — make sure the file says
+the right thing, and tell the maintainer the brief needs re-deriving (git2docs
+does that, not them).
 
 ## Raise the input, not just the output (repo health)
 
@@ -1421,7 +1403,7 @@ them, neither re-checked against the code ever again. That is not a reason to
 withhold a real finding — it is the reason the channel order above exists. A
 repo fix or an anchored fact leaves nothing behind to go stale; a finding
 leaves two sentences that will still be asserting themselves next year. See
-**Audit the LEARNED facts** and **And the BRIEF** for what they look like once
+**Audit the LEARNED facts** and **The BRIEF is derived** for what they look like once
 they have accumulated.
 
 `list_findings` returns these alongside open ones, with `status` on each and
