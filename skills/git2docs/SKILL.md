@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.37.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.38.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -291,6 +291,69 @@ Validating against a different commit produces false findings. `get_page`,
 `get_page_claims`, and `get_status` all take an optional `version` — pass the
 same one throughout.
 
+## Audit the repo's own docs — the generator copies them faithfully
+
+git2docs writes from what the repository says about itself as well as from its
+code: the README, runbooks, guides, design and architecture docs, CLI help text,
+and the comments on public behaviour (CRD field docs, handler docstrings). When
+one of those says the wrong thing, the generated page says it too. It does so
+even when the contradicting code is in the same prompt and the generator is told
+that code wins, because a plain sentence beats a chain of reasoning across two
+functions.
+
+This is the largest source of wrong pages. On one product, three sections traced
+end to end held 19 errors, and 13 began in the repo's own prose:
+- a runbook's exit-code advice;
+- a design doc naming the wrong function for an error body;
+- a README diagram labelling symmetric cluster slots "Primary" and "DR";
+- an architecture doc describing a backend the product no longer ships;
+- a code comment listing four mutable fields when seven are mutable.
+
+One runbook row was filed as a finding four times. Each regeneration "resolved"
+it and the next one wrote it again, because the runbook still said it.
+
+**So check the repo's prose against its code before you check the pages.** Do
+it before the first generation of a release, in the same sitting as
+bootstrapping the facts file (it needs no MCP), and at the start of a pass on a
+new release:
+
+1. **Collect the prose the pages draw on:** the README, `docs/**`, CLI help
+   strings, and comments on public types and handlers. `get_page`'s sources show
+   which files a page was grounded in.
+2. **Check each statement about behaviour, names, defaults, requirements, error
+   bodies or commands against the code that ENFORCES it:** the check, the branch,
+   the constant, the schema, the webhook. A comment is not that code, and neither
+   is another document. A fix copied from a comment can spread the comment's
+   error: that happened once while auditing the very product above.
+3. **Confirm before you change anything.** Re-read the enforcing code. A
+   statement the code doesn't settle is not a contradiction. Your own first
+   reading can be wrong, as any checker's can.
+4. **Fix the file, in the repo.** Edit the doc or comment to match the code, and
+   cite in the commit message the line that proves each change. Batch the fixes
+   into one change the maintainer reviews: a branch or PR, or a commit in their
+   checkout. Their merge is the approval. Ask once; don't make them review file
+   by file.
+5. **Spell out shorthand a reader will copy.** A table that says "run `create`"
+   becomes a page that prints `tsrctl zone-credential create` without the
+   `--zone` every subcommand requires. Write commands out in full, with their
+   required flags.
+6. **Retire stale docs instead of correcting them line by line.** A dated plan,
+   an architecture doc for a design the product moved away from, or a guide for
+   a script that no longer exists: put a one-line header at the top ("Historical:
+   superseded by X; does not describe the current product") or propose removing
+   it. Don't list such files in `docs/docsync-context.yaml`; the repo is where a
+   reader meets them too.
+
+**This is not a fact.** `docs/docsync-context.yaml` holds truth the repository
+cannot state for itself. When the repository states something wrongly, an
+anchored fact that overrides it leaves the doc wrong for every human reader and
+adds an entry that exists only to argue with the repo. Fix the doc and the
+entry is never needed.
+
+**For a tag-tracked release, the fix reaches generation only when the release's
+tag includes it.** git2docs clones the tag. Tell the maintainer, as you do for
+facts.
+
 ## The validation loop (inside a session)
 
 Open a session so git2docs knows a pass is UNDERWAY — "done" is now **declared**,
@@ -461,10 +524,30 @@ so there is nothing to re-check there.
 ## A fact is about the product; a finding is about the page
 
 Every wrong claim you find is one of two things, and deciding which comes
-before any tool call.
+before any tool call. But first find out where the generator got it.
+
+### Trace it first: where did the wrong claim come from?
+
+Before you file anything, search for the claim's own words: the exact flag,
+number, phrase or field name. Look in the repository (`grep` the README, `docs/`,
+and the comments in the code the page cites), then in what git2docs feeds the
+generator (`list_learned_facts`, the brief, the facts file). Then:
+
+| the wrong claim is | so |
+|---|---|
+| **stated by the repo**: a doc, README, runbook or code comment says it | fix that file in the repo (see **Audit the repo's own docs**), then `mark_for_regeneration` the sections that carry it, with `reason_kind: "input"` and the file's path as `reason_ref`. Not a finding, not a fact |
+| **stated by git2docs' own derived input**: a learned fact, a brief correction, the brief's summary | retire it (**Audit the LEARNED facts too**), then keep tracing. The brief and learned facts were derived from something, usually a repo doc, and that sentence needs the fix too |
+| **contradicted by an input the page had**: the right answer was in front of the generator | a slip (below) |
+| **nowhere**: no input says it either way | a knowledge gap: the code doesn't reach the page (`add_source_hints`), or the truth needs a fact (below) |
+
+A finding filed against a repo-caused error is "resolved" by the next
+regeneration and written again by the one after, because the input still says
+it. That loop is the one most worth breaking.
 
 **A fact is about the product.** If the truth is missing from git2docs' inputs,
-or an input carries a falsehood, you have found a **knowledge gap**. You write
+you have found a **knowledge gap**. (If an input carries a falsehood, you traced
+it above: when the repo itself states it wrongly, the fix is in that file, not
+here.) You write
 the knowledge into `docs/docsync-context.yaml` in the maintainer's checkout,
 and the maintainer's commit is the approval. There are three homes:
 
@@ -561,6 +644,12 @@ input, not the page:
 Using the right channel is the whole game — don't collapse everything into
 `report_finding` prose.
 
+- **Wrong claim the repo itself states** (a README, runbook, design doc or code
+  comment says the same wrong thing) → fix that file in the repo, citing the code
+  that proves it, and `mark_for_regeneration` the sections that carry it
+  (`reason_kind: "input"`, the file as `reason_ref`). See **Audit the repo's own
+  docs**. Check this first: it is the most common cause, and every other channel
+  leaves the source wrong.
 - **Wrong claim, and the inputs lack the truth** → it is a **fact**. Write it
   into `docs/docsync-context.yaml` (`facts:`, `constraints:` or `external:`),
   `report_fact` it, and `mark_for_regeneration` the sections that carry the old
@@ -1363,6 +1452,12 @@ against how many carry findings (`sections_with_findings`), over how many pages.
 When the first number is several times the second **and** the findings have no
 common cause, stop regenerating and edit.
 
+**Regenerate only when an input changed.** A rewrite works from the same inputs
+as the text it replaces. If you changed nothing (no repo fix, fact, hint or page
+split), the claims you are trying to fix are as likely to come back as to go. A
+slip over correct inputs is fixed by editing the sentence, not by rolling the
+section again.
+
 Two cases justify a direct edit on their own — neither needs a regeneration
 first to prove it:
 
@@ -1727,6 +1822,11 @@ the two statements apart in your summary and make both.
 - **Evidence, not vibes.** Every finding and every fact must be grounded in
   something you actually ran or read — quote the command / file / line. Anchor
   every fact (`src`) or it won't ground.
+- **Trace before you file.** Search for a wrong claim's own words in the repo's
+  docs and comments before choosing a channel. If the repo says it, fix the repo
+  (citing the enforcing code, never a comment or another doc), not the page and
+  not the facts file. Audit the repo's prose against its code before the first
+  generation of a release, and retire stale docs in the repo.
 - **Fact or finding first.** The inputs lack the truth → write it into
   `docs/docsync-context.yaml` (`facts:` / `constraints:` / `external:`),
   `report_fact`, and `mark_for_regeneration`. An input already has it → a slip
