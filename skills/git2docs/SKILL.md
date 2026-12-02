@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.38.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.38.1** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -528,17 +528,61 @@ before any tool call. But first find out where the generator got it.
 
 ### Trace it first: where did the wrong claim come from?
 
-Before you file anything, search for the claim's own words: the exact flag,
-number, phrase or field name. Look in the repository (`grep` the README, `docs/`,
-and the comments in the code the page cites), then in what git2docs feeds the
-generator (`list_learned_facts`, the brief, the facts file). Then:
+Before you file anything, **check git2docs' own extracted surface first**
+(`get_page_claims`: the commands, flags, routes and fields git2docs parsed from
+the code). The prompt marks that surface authoritative and forbids anything it
+lacks, so a flag it misses or a field it gets wrong is copied into every
+rewrite, and nothing else you do can win against it. On site-recovery the
+extractor missed the flags `tsrctl` registers through a helper, so the surface
+gave `rotate` no `--force`. Every page then wrote `rotate` without it and
+explained the flag away, whatever the facts file and the findings said.
+
+Then search for the claim's own words: the exact flag,
+number, phrase or field name. Look in the repository: `grep` the README, `docs/`,
+CLI help text, **the messages the product prints** (string literals in the code),
+and the comments in the code the page cites. A source can say the same thing in
+other words, so also read the docs the page was grounded in (`get_page` lists its
+sources). Then look in what git2docs feeds the generator (`list_learned_facts`,
+the brief, the facts file). Then:
 
 | the wrong claim is | so |
 |---|---|
-| **stated by the repo**: a doc, README, runbook or code comment says it | fix that file in the repo (see **Audit the repo's own docs**), then `mark_for_regeneration` the sections that carry it, with `reason_kind: "input"` and the file's path as `reason_ref`. Not a finding, not a fact |
+| **forced by git2docs' extracted surface**: it lacks the flag, route or field, or gets it wrong | `report_product_gap` with the code that shows what the extractor missed (the `file:line` of the registration) and the claim it breaks. Not a finding, not a fact. If the repo also states the claim, fix that too |
+| **stated by the repo**: a doc, README, runbook, CLI help, printed message or code comment says it | fix that file in the repo (see **Audit the repo's own docs**), then `mark_for_regeneration` the sections that carry it, with `reason_kind: "input"` and the file's path as `reason_ref`. Not a finding, not a fact. A message the product prints is product behaviour: ask the maintainer once, **with your recommendation** |
 | **stated by git2docs' own derived input**: a learned fact, a brief correction, the brief's summary | retire it (**Audit the LEARNED facts too**), then keep tracing. The brief and learned facts were derived from something, usually a repo doc, and that sentence needs the fix too |
-| **contradicted by an input the page had**: the right answer was in front of the generator | a slip (below) |
-| **nowhere**: no input says it either way | a knowledge gap: the code doesn't reach the page (`add_source_hints`), or the truth needs a fact (below) |
+| **stated nowhere, and the page's sources contained the code that settles it** | a slip: the right answer was in front of the generator (below). Settle it with `direct_edit`, approved once; a rewrite from unchanged inputs is as likely to bring it back |
+| **stated nowhere, and the deciding code was NOT in the page's sources** | not a slip: a rewrite from the same inputs repeats it. Point the page at the code (`add_source_hints`); if no file holds the truth, write the fact (below) |
+
+"Not in the repo's prose" does not make it a slip. A slip means the generator
+had the right answer; check that it did.
+
+**Declare the trace.** `report_finding` requires
+`traced: { searched, repo_hits, in_page_sources, surface_wrong? }` for
+`inaccurate`, `outdated`, `contradicts_code`, `broken_example` and
+`misleading`: the words you searched for, every `path:line` that states the
+wrong claim (empty if none), whether the page's sources held the deciding code,
+and whether the extracted surface is wrong. It refuses a finding without it
+(`trace_required`), one the surface forces (`surface_wrong`), one the repo
+states (`repo_states_it`, with the hits) and one whose deciding code never
+reached the page (`input_gap`), and files the rest as slips, recording the
+search on the finding.
+
+**When you hand checking to subagents, put this step in their brief.** They
+know only what you tell them, and they file through the same tool. On one pass
+an agent briefed five checkers without it, and all five filed untraced
+findings. Give each a brief that includes, word for word:
+
+> Before reporting any wrong claim, check whether git2docs' extracted surface
+> (get_page_claims) lacks or contradicts what settles it; search the repository
+> for the claim's own words (README, docs/, CLI help, printed messages,
+> comments) and note every path:line that states it; and check whether the
+> page's sources contain the code that settles it. Report the search terms, the
+> hits and both answers with each wrong claim.
+
+**After a repo fix lands, retire the facts it made redundant.** An anchored fact
+that restated what the repo now says correctly only argues with the repo. On the
+same pass, a fact saying `rotate` needs `--force` had lost to about ten places in
+the repo printing it without: a fact cannot outvote the repo's own prose.
 
 A finding filed against a repo-caused error is "resolved" by the next
 regeneration and written again by the one after, because the input still says
@@ -655,7 +699,8 @@ Using the right channel is the whole game — don't collapse everything into
   `report_fact` it, and `mark_for_regeneration` the sections that carry the old
   claim. See **A fact is about the product** above.
 - **Wrong claim, and an input already carries the truth** (a slip) →
-  `report_finding({ section_id, kind, grounded_by, detail, suggested_fix? })`.
+  `report_finding({ section_id, kind, grounded_by, traced, detail, suggested_fix? })`,
+  then usually `direct_edit` once the maintainer approves.
   `kind` ∈ inaccurate, outdated, broken_example, contradicts_code, misleading,
   insufficient, missing_topic; `grounded_by` is required for inaccurate,
   outdated and contradicts_code. Put the **evidence** in `detail` (the command
@@ -1822,11 +1867,17 @@ the two statements apart in your summary and make both.
 - **Evidence, not vibes.** Every finding and every fact must be grounded in
   something you actually ran or read — quote the command / file / line. Anchor
   every fact (`src`) or it won't ground.
-- **Trace before you file.** Search for a wrong claim's own words in the repo's
-  docs and comments before choosing a channel. If the repo says it, fix the repo
-  (citing the enforcing code, never a comment or another doc), not the page and
-  not the facts file. Audit the repo's prose against its code before the first
-  generation of a release, and retire stale docs in the repo.
+- **Trace before you file.** Check git2docs' extracted surface first (a wrong
+  surface is a product gap, and it overrides everything else), then search for a
+  wrong claim's own words in the repo's docs, CLI help, printed messages and
+  comments before choosing a channel, and
+  declare it in `traced` (`report_finding` refuses a wrong-claim finding
+  without it). If the repo says it, fix the repo (citing the enforcing code,
+  never a comment or another doc), not the page and not the facts file. If the
+  deciding code never reached the page, fix the input. Only what is left is a
+  slip, and a slip gets a direct edit. Put the trace step in every subagent's
+  brief. Audit the repo's prose against its code before the first generation of
+  a release, and retire stale docs in the repo.
 - **Fact or finding first.** The inputs lack the truth → write it into
   `docs/docsync-context.yaml` (`facts:` / `constraints:` / `external:`),
   `report_fact`, and `mark_for_regeneration`. An input already has it → a slip
