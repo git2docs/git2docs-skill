@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.36.2** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.37.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -641,7 +641,9 @@ Using the right channel is the whole game — don't collapse everything into
   regeneration and a direct edit** for when it is simply the cheaper instrument.
   Never use it on anything the **code** decides — flags, signatures, endpoints,
   defaults, versions — fix the ground instead, or the section stops following the
-  code. Confirm with the user. `reset_ownership` hands the section back to regen;
+  code. Confirm with the user. Their yes in this conversation is enough:
+  record it with `approve_direct_edits` (see **Lead the maintainer to converged
+  docs**) rather than sending them to the Findings page. `reset_ownership` hands the section back to regen;
   **`list_frozen_sections`** is the register of every freeze you have made.
   **It closes the findings it was approved for.** A finding the maintainer
   approved for direct edit (`approved_for_edit: true` on `list_findings`)
@@ -834,10 +836,12 @@ documented call is right, and established that the extractor genuinely cannot
 see it — a flag inherited from a parent command, a framework we do not parse —
 then `dismiss_structural_finding` on the underlying Tier-0 finding, plus
 `report_product_gap` for the extractor itself. The automated check is DERIVED
-from that structural finding, so dismissing it stops the comment as well; until
-git2docs 2026-11-22 it did not, and an agent in exactly your position could
-clear the pill and the count and still watch the same check return on every
-resync, with no way out at all.
+from that structural finding, so dismissing it stops the check from being filed
+again **and closes the one that is open**. "Confirmed" means you RAN it: build
+the tool at the release commit and run the command, then put what you ran in the
+reason. Until 2026-12 the open check stayed open on any section that was not
+going to be regenerated (a direct edit, for example), which alone could keep a
+release from being certified.
 
 It is keyed to the command's identity, so it stays dismissed across
 regenerations — which is the cost: you are turning off a real check on a real
@@ -1280,6 +1284,51 @@ the same failure you are checking the docs for.
 Hints are re-resolved only when a page is generated, so the list reflects the
 last run: a hint you fixed still reads as dead until the next regeneration.
 
+## Lead the maintainer to converged docs
+
+The maintainer wants one thing: accurate documentation with as few reruns as
+possible. They do not know git2docs' internals and should not have to: not the
+regeneration set, not facts, not freezes, not what a direct edit is. **You lead.**
+When there is a move that converges, propose it yourself as one plain yes/no
+question. Never leave them a menu, and never wait for them to think of it.
+
+**When regenerating has stopped working, git2docs tells you.** A section that
+got a finding, was regenerated, and is wrong again has shown that a rewrite
+re-rolls it: the next run will fix this error and introduce another. git2docs
+detects that pattern:
+
+- `report_finding` returns **`not_converging_by_regeneration: true`** when you
+  file on such a section. Don't `mark_for_regeneration` it.
+- `end_validation` returns **`direct_edit_recommended`**: the findings,
+  `ask_the_maintainer` (the question, written for someone who knows nothing of
+  git2docs), and `instructions`.
+
+Then:
+
+1. **Ask the question.** Use your own words if you like, but keep it to one
+   yes/no question and keep git2docs' terms out of it (no "direct edit",
+   "freeze", "finding"). Example: *"Regenerating isn't converging for 22
+   sections: each rewrite fixes one error and introduces another. I already have
+   the correct answer for each, with the code that proves it. Shall I correct
+   them directly?"*
+2. **On yes:** call `approve_direct_edits({ finding_ids, maintainer_words })`
+   with their reply verbatim. That is their consent, recorded exactly as the
+   Findings page's button would. Don't send them to that page.
+3. `direct_edit` each section from the evidence you already hold, re-checking
+   the corrected text against the code before saving. Each edit closes its
+   approved findings.
+4. Run one short pass over the edited sections and close it **clean**. That is
+   what lets git2docs certify the release.
+5. **On no:** recommend `regenerate` as usual.
+
+Don't recommend `regenerate` for these sections while the question is
+unanswered. On a fixed release tag the freeze is harmless: the code under the
+frozen text cannot change. At the start of the next release, read
+`list_frozen_sections` and `reset_ownership` any section whose code moved.
+
+The same principle applies everywhere. If you find yourself writing "you could
+X, or Y, or Z" to a maintainer, pick the one that converges and ask about that.
+
 ## Choosing between a regeneration and a direct edit
 
 A whole-page regeneration is **all-or-nothing per page**: it rewrites every
@@ -1660,8 +1709,8 @@ the two statements apart in your summary and make both.
   either way. There is exactly ONE exit, for the case where you have READ THE
   CODE, confirmed the documented call is right, and established that git2docs
   cannot extract it: `dismiss_structural_finding` on the underlying Tier-0
-  finding, plus a `report_product_gap`. That now suppresses the automated check
-  too.
+  finding, plus a `report_product_gap`. That closes the open automated check
+  and keeps it from coming back.
 
 - **Structure before findings.** Before recommending a regen or filing content
   findings, sanity-check the TOC: an overloaded page (many subjects / very long /
