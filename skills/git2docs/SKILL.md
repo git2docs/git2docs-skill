@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.38.2** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.38.3** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -1512,6 +1512,19 @@ than a feeling: how many sections a run would rewrite (`sections_rewritten`)
 against how many carry findings (`sections_with_findings`), over how many pages.
 When the first number is several times the second **and** the findings have no
 common cause, stop regenerating and edit.
+
+**But give new inputs one run before you freeze anything.** The case for a direct
+edit is that rewrites on the *same* inputs keep trading one error for another.
+Rewrites made before you fixed the inputs are no evidence about the inputs as
+they are now. If this pass changed what a section is written from (a repo fix
+or a fact it draws on, a hint, guidance, or a git2docs fix such as a corrected
+extractor), regenerate it once on the new inputs first, then direct-edit only
+what that run still gets wrong. On one release an agent counted up to ten
+rewrites per section and proposed freezing 20 sections, in the same pass that
+fixed the repo docs, facts, hints and CLI surface behind those errors. Freezing
+then would have thrown the fixes away. `end_validation`'s
+`direct_edit_recommended` already follows this rule: it counts only rewrites on
+the page's current inputs, and leaves out sections with an input change queued.
 
 **Regenerate only when an input changed.** A rewrite works from the same inputs
 as the text it replaces. If you changed nothing (no repo fix, fact, hint or page
