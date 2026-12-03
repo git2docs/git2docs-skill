@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.38.1** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.38.2** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -1001,7 +1001,23 @@ current:
 
 1. **`get_facts`** — the facts currently in `docs/docsync-context.yaml`, plus any
    `report_fact` captures not yet applied to the file. Read this *before*
-   re-deriving anything.
+   re-deriving anything. Captures come back in two lists:
+   - **`staged`**: neither the value nor the key is in the file. Fold each into
+     the file if the code still says it, or retire it with
+     **`dismiss_staged_fact`** if the code contradicts it.
+   - **`conflicting`**: the file already holds **the same key with a different
+     value**, usually because the maintainer committed a corrected version.
+     **Never commit one of these blindly**: on site-recovery, one staged the
+     opposite of a correction the maintainer had made. Check both values
+     against the code. If the file is right, `dismiss_staged_fact` with
+     `evidence: { fact_key }` naming that entry. If the capture is the
+     correction, edit the entry in the file.
+
+   `dismiss_staged_fact` needs evidence, like every dismissal: `{ src, match }`
+   that git2docs re-reads at the release's ref, or `{ fact_key }` naming the
+   committed fact that supersedes the capture. A capture whose value is already
+   in the file closes by itself. Conflicts are not counted as owed and do not
+   block a regeneration; `get_status` reports them apart (`facts_conflicting`).
 2. **`verify_facts`** — re-resolves every anchor against the checked-out code and
    returns: `verified` (still resolve), `dropped` (match gone — the code changed;
    fix the code or retract/rewrite the fact), `reanchored` (the match moved — the
