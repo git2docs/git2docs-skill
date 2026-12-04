@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.38.3** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.38.4** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -318,8 +318,11 @@ bootstrapping the facts file (it needs no MCP), and at the start of a pass on a
 new release:
 
 1. **Collect the prose the pages draw on:** the README, `docs/**`, CLI help
-   strings, and comments on public types and handlers. `get_page`'s sources show
-   which files a page was grounded in.
+   strings, and the comments in every file a page draws on: public types and
+   handlers, and also chart templates, manifests and config files. `get_page`'s
+   sources show which files a page was grounded in. A comment in a Helm template
+   telling users to "edit `.Values.zoneConfig`" was missed by an audit that read
+   only `docs/`, and it seeded the same wrong advice into four sections.
 2. **Check each statement about behaviour, names, defaults, requirements, error
    bodies or commands against the code that ENFORCES it:** the check, the branch,
    the constant, the schema, the webhook. A comment is not that code, and neither
@@ -1481,6 +1484,23 @@ X, or Y, or Z" to a maintainer, pick the one that converges and ask about that.
 
 ## Choosing between a regeneration and a direct edit
 
+**A regeneration revises; it does not redraft.** When a run writes a section
+that already has text, git2docs gives the writer that current text with your
+findings and the current inputs, and asks for the smallest change: correct or
+remove what a finding names or the inputs no longer support, and copy every
+other sentence unchanged. So the text you already checked survives the run,
+and a round can only take errors out. The run log says, per page, how many
+sentences it kept. A new release, or a full regeneration into a new cohort,
+still drafts from scratch, because there is no checked text to keep.
+
+What this changes for you:
+- After a run, re-read the regenerated sections whole, but expect changes only
+  where your findings or the inputs you changed pointed. A new error somewhere
+  else is rare now, and worth a product gap if you see one.
+- A finding the revision didn't fix comes back reopened. That, on inputs that
+  already state the right answer, is the case for a `direct_edit`. Re-rolling
+  is no longer the reason to edit directly.
+
 A whole-page regeneration is **all-or-nothing per page**: it rewrites every
 unfrozen section on every page it touches, not only the sections carrying
 findings. That one fact decides this.
@@ -1500,9 +1520,11 @@ hint, a missing fact, an overloaded page, a page grounded in prose instead of
 code — so one input fix plus one run clears many at once. **Regenerate**, and fix
 every input in the same batch.
 
-Later it inverts. What is left is a handful of small, unrelated errors on pages
-whose other sections are right today, and another run puts all of them back in
-play. This is why a pass can stop converging no matter how many times you
+Later it inverted, while a run redrafted sections. What was left was a
+handful of small, unrelated errors on pages whose other sections were right,
+and another run put all of them back in play. Revising (above) removes most of
+that damage; the reasoning below still holds for a full regeneration into a new
+cohort, which drafts from scratch. This is why a pass can stop converging no matter how many times you
 regenerate: the count isn't falling because roughly as many new errors are minted
 each run as are fixed. **`direct_edit` is the cheaper instrument from that point
 on** — fix the sentence, leave everything correct alone.
