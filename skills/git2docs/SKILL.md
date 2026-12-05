@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.38.4** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.38.5** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -490,6 +490,11 @@ maintainer reads on the Regenerate panel:
   committed to `docs/docsync-context.yaml`) is **held** — left out of the run
   and shown to the maintainer with the fact it waits on — instead of being
   rewritten on the old input.
+  **One entry per fact key.** The run shows the writer each named fact as it
+  now reads, with your note, and asks it to correct every sentence that
+  contradicts it. A fact you only mention inside another entry's note is not
+  looked up, and the revision can keep the sentences it contradicts. Two facts
+  changed on a section → two entries, each with its own key.
 - **`input`** (`reason_ref`: the hint path, or `"guidance"`) — the sections a
   hint or guidance you added is FOR. Here, and only here, `page_slug` may name
   the whole page.
@@ -1488,7 +1493,9 @@ X, or Y, or Z" to a maintainer, pick the one that converges and ask about that.
 that already has text, git2docs gives the writer that current text with your
 findings and the current inputs, and asks for the smallest change: correct or
 remove what a finding names or the inputs no longer support, and copy every
-other sentence unchanged. So the text you already checked survives the run,
+other sentence unchanged. Each fact or input you declared for the section is
+listed with it, so name every changed fact by its own key (see **Declare**).
+So the text you already checked survives the run,
 and a round can only take errors out. The run log says, per page, how many
 sentences it kept. A new release, or a full regeneration into a new cohort,
 still drafts from scratch, because there is no checked text to keep.
