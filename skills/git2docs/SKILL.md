@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.38.4** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.39.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -357,6 +357,61 @@ entry is never needed.
 tag includes it.** git2docs clones the tag. Tell the maintainer, as you do for
 facts.
 
+## Check and correct — the checker writes
+
+**This is how a section becomes right.** A draft from git2docs is cheap and gets
+some claims subtly wrong; a claim-by-claim check against the code is what fixes
+them. You do the check and you **write the corrected text yourself** with
+`submit_checked_section`. Do not file a finding for a wrong claim in a section
+you can check: a finding is handed to a rerun, a rerun is a fresh draft, and a
+fresh draft makes new errors elsewhere.
+
+1. **`list_sections_to_check`** returns the sections whose current text has not
+   been checked at this version's commit, riskiest first, each with its text,
+   a `base_hash` and the `pass` to submit it as. `why` says why it is listed:
+   `never_checked`, `rewritten` (a revise run changed it), `inputs_changed` (a
+   file a check consulted changed under it), or `needs_confirmation` (see 4).
+2. **Check each section in a context of its own** — a fresh subagent per
+   section, given the section text and a checkout at the listed `commit`. Long
+   sessions carry one section's conclusions into the next. The subagent's job:
+
+   > Go through the section claim by claim: every command, flag, path, name,
+   > value, status, error text, condition, step order and statement of
+   > behavior. Find each one in the code. Code is the authority: READMEs,
+   > markdown under docs/, design notes and comments are often stale — use them
+   > to find your way, never as proof. `docs/docsync-context.yaml` facts are
+   > reliable. Confirmed → keep the sentence **exactly** as written.
+   > Contradicted → correct it to what the code does. Not confirmable → remove
+   > it, or reduce it to what the code settles. Add no new topics or steps and
+   > do not restyle correct sentences.
+
+   Use Opus for the check. In our measurements a Sonnet checker, a
+   retrieval-only checker and a low-effort loop each lost most of the gain.
+3. **`submit_checked_section({ section_id, base_hash, content, checked_at,
+   changes, consulted, pass })`**:
+   - `content` — the full corrected section body. **Only** the body: never a
+     preamble or a note about what you checked; it is published as written.
+   - `checked_at` — the full SHA of the checkout (`git rev-parse HEAD`).
+   - `changes` — one entry per correction: `before`, `after`, `reason`, and
+     `evidence` as `path:line`. An empty list with the text unchanged records
+     **checked, no change**, which counts exactly as much.
+   - `consulted` — every file you read to settle a claim. A later change to any
+     of them brings the section back as `inputs_changed`.
+   - The section stays AI-owned: nothing is frozen, and the next release's
+     revise run updates it from your checked text.
+   It is refused for the wrong commit, a frozen section, text that changed since
+   you listed it, an added heading, or a change with no evidence. Fix and resend.
+4. **The confirmation pass.** A first check that changed a *dense* section
+   (many code literals) brings it back once as `needs_confirmation`. Check it
+   again in a **fresh** context, led by the first check's changes and assuming
+   an error remains, and submit with `pass: "confirm"`. That pass is final; it
+   does not come back again.
+
+**What is still a finding:** a missing page or topic, a structural problem, a
+maintainer decision, a git2docs product gap, and an error that starts in the
+repo itself (a README or runbook that states it wrong) — correct the section now
+*and* report the repo error so the source gets fixed.
+
 ## The validation loop (inside a session)
 
 Open a session so git2docs knows a pass is UNDERWAY — "done" is now **declared**,
@@ -421,6 +476,10 @@ not inferred from silence.
      against the code; check config keys, env vars, and defaults where they're
      read; compile/run examples; judge architecture/concept/workflow prose
      against how the system actually works (read the code, don't guess).
+   - **Prefer `submit_checked_section`** (see **Check and correct**) for any
+     section you can check against the code: it records the examination AND
+     writes the correction. Use `record_section_checked` for what you examined
+     without checking claim by claim.
    - **`record_section_checked({ section_id, … })`** — record each section the
      moment you finish it, whether or not it produced a finding. This is the
      ONLY thing that counts as having read it: `pages_checked` is computed from
@@ -490,6 +549,11 @@ maintainer reads on the Regenerate panel:
   committed to `docs/docsync-context.yaml`) is **held** — left out of the run
   and shown to the maintainer with the fact it waits on — instead of being
   rewritten on the old input.
+  **One entry per fact key.** The run shows the writer each named fact as it
+  now reads, with your note, and asks it to correct every sentence that
+  contradicts it. A fact you only mention inside another entry's note is not
+  looked up, and the revision can keep the sentences it contradicts. Two facts
+  changed on a section → two entries, each with its own key.
 - **`input`** (`reason_ref`: the hint path, or `"guidance"`) — the sections a
   hint or guidance you added is FOR. Here, and only here, `page_slug` may name
   the whole page.
@@ -1488,7 +1552,9 @@ X, or Y, or Z" to a maintainer, pick the one that converges and ask about that.
 that already has text, git2docs gives the writer that current text with your
 findings and the current inputs, and asks for the smallest change: correct or
 remove what a finding names or the inputs no longer support, and copy every
-other sentence unchanged. So the text you already checked survives the run,
+other sentence unchanged. Each fact or input you declared for the section is
+listed with it, so name every changed fact by its own key (see **Declare**).
+So the text you already checked survives the run,
 and a round can only take errors out. The run log says, per page, how many
 sentences it kept. A new release, or a full regeneration into a new cohort,
 still drafts from scratch, because there is no checked text to keep.
