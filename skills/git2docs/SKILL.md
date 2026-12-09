@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.39.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.39.1** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -388,7 +388,7 @@ fresh draft makes new errors elsewhere.
    Use Opus for the check. In our measurements a Sonnet checker, a
    retrieval-only checker and a low-effort loop each lost most of the gain.
 3. **`submit_checked_section({ section_id, base_hash, content, checked_at,
-   changes, consulted, pass })`**:
+   changes, consulted, pass, resolves? })`**:
    - `content` — the full corrected section body. **Only** the body: never a
      preamble or a note about what you checked; it is published as written.
    - `checked_at` — the full SHA of the checkout (`git rev-parse HEAD`).
@@ -397,10 +397,23 @@ fresh draft makes new errors elsewhere.
      **checked, no change**, which counts exactly as much.
    - `consulted` — every file you read to settle a claim. A later change to any
      of them brings the section back as `inputs_changed`.
+   - `resolves` — open findings on this section that your changes fix. They
+     close as **resolved** (fixed), not dismissed (wrong). Not for automated
+     checks, which clear themselves, and not when the text is unchanged: a
+     finding the section already satisfies is dismissed.
    - The section stays AI-owned: nothing is frozen, and the next release's
-     revise run updates it from your checked text.
-   It is refused for the wrong commit, a frozen section, text that changed since
-   you listed it, an added heading, or a change with no evidence. Fix and resend.
+     revise run updates it from your checked text. A section an earlier
+     `direct_edit` froze is listed with `frozen_by_agent`, and checking it
+     **releases** it back to AI-owned.
+   - Renaming a wrong heading is a correction. Adding a heading is not.
+   It is refused for the wrong commit, a section a person edited, text that
+   changed since you listed it, more headings than before, or a change with no
+   evidence. **Fix and resend. Never fall back to `direct_edit`** because a check
+   was refused: send the maintainer the refusal instead.
+
+   **No approval is needed**, for a first check or for the fix a maintainer
+   asked for. Nothing is frozen and every change carries its evidence. When the
+   maintainer says yes to a correction, this is the tool that makes it.
 4. **The confirmation pass.** A first check that changed a *dense* section
    (many code literals) brings it back once as `needs_confirmation`. Check it
    again in a **fresh** context, led by the first check's changes and assuming
@@ -617,7 +630,7 @@ the brief, the facts file). Then:
 | **forced by git2docs' extracted surface**: it lacks the flag, route or field, or gets it wrong | `report_product_gap` with the code that shows what the extractor missed (the `file:line` of the registration) and the claim it breaks. Not a finding, not a fact. If the repo also states the claim, fix that too |
 | **stated by the repo**: a doc, README, runbook, CLI help, printed message or code comment says it | fix that file in the repo (see **Audit the repo's own docs**), then `mark_for_regeneration` the sections that carry it, with `reason_kind: "input"` and the file's path as `reason_ref`. Not a finding, not a fact. A message the product prints is product behaviour: ask the maintainer once, **with your recommendation** |
 | **stated by git2docs' own derived input**: a learned fact, a brief correction, the brief's summary | retire it (**Audit the LEARNED facts too**), then keep tracing. The brief and learned facts were derived from something, usually a repo doc, and that sentence needs the fix too |
-| **stated nowhere, and the page's sources contained the code that settles it** | a slip: the right answer was in front of the generator (below). Settle it with `direct_edit`, approved once; a rewrite from unchanged inputs is as likely to bring it back |
+| **stated nowhere, and the page's sources contained the code that settles it** | a slip: the right answer was in front of the generator (below). Correct it with `submit_checked_section`, naming any finding on it in `resolves`; a rewrite from unchanged inputs is as likely to bring it back |
 | **stated nowhere, and the deciding code was NOT in the page's sources** | not a slip: a rewrite from the same inputs repeats it. Point the page at the code (`add_source_hints`); if no file holds the truth, write the fact (below) |
 
 "Not in the repo's prose" does not make it a slip. A slip means the generator
@@ -765,9 +778,11 @@ Using the right channel is the whole game — don't collapse everything into
   into `docs/docsync-context.yaml` (`facts:`, `constraints:` or `external:`),
   `report_fact` it, and `mark_for_regeneration` the sections that carry the old
   claim. See **A fact is about the product** above.
-- **Wrong claim, and an input already carries the truth** (a slip) →
-  `report_finding({ section_id, kind, grounded_by, traced, detail, suggested_fix? })`,
-  then usually `direct_edit` once the maintainer approves.
+- **Wrong claim, and an input already carries the truth** (a slip) → correct it
+  with `submit_checked_section` (see **Check and correct**). If you filed it
+  before you could check it —
+  `report_finding({ section_id, kind, grounded_by, traced, detail, suggested_fix? })` —
+  name the finding in the check's `resolves`.
   `kind` ∈ inaccurate, outdated, broken_example, contradicts_code, misleading,
   insufficient, missing_topic; `grounded_by` is required for inaccurate,
   outdated and contradicts_code. Put the **evidence** in `detail` (the command
@@ -834,9 +849,10 @@ Using the right channel is the whole game — don't collapse everything into
   product-specific ("Upgrading from 1.x", "Air-gapped install"); the tool tells
   you if an id isn't one it knows, and `release_notes` is refused on a branch
   cohort because release notes belong to a tagged release.
-- **A small, settled error on a page that is otherwise right — or a claim the
-  generator can't be made to produce** → `direct_edit({ section_id, new_text,
-  code_evidence })`. It freezes the section `agent_owned`, and regen never
+- **Text no check of the code could produce** — wording a maintainer dictates,
+  a structural fix the generator can't be made to write → `direct_edit({ section_id, new_text,
+  code_evidence })`. A small, settled error that the code decides is **not** this:
+  that is a check (`submit_checked_section`), which freezes nothing. It freezes the section `agent_owned`, and regen never
   overwrites a frozen section (freeze is absolute). It is **not** a privilege you
   have to earn by burning a regeneration first: see **Choosing between a
   regeneration and a direct edit** for when it is simply the cheaper instrument.
@@ -902,9 +918,10 @@ Using the right channel is the whole game — don't collapse everything into
   **Never dismiss an `origin: "auto"` finding** — `dismiss_finding` refuses it
   (see **Automated checks** below). **Never dismiss an `applied` finding**
   (below) — it is accepted, not fixed.
-  **Never dismiss a finding your own `direct_edit` fixed, either.** Dismissal
-  records that the finding was WRONG, which erases the fix from the history;
-  the edit closes it on its own once the maintainer has approved it.
+  **Never dismiss a finding your own fix fixed, either.** Dismissal records
+  that the finding was WRONG, which erases the fix from the history. A check
+  closes it when you name it in `resolves`; an approved `direct_edit` closes it
+  on its own.
 
 ### A fact is not for something we already extract
 
@@ -996,8 +1013,8 @@ the fix is durable. In order of preference:
 2. **Anchor a fact** — `report_fact` for the exact command/value in
    `docs/docsync-context.yaml` so it grounds (use `near:` when the match isn't
    file-unique).
-3. **Fix the doc claim** — `add_source_hints` + regenerate, or `direct_edit` as a
-   last resort, if the claim itself is wrong.
+3. **Fix the doc claim** — `add_source_hints` + regenerate, or a check
+   (`submit_checked_section`), if the claim itself is wrong.
 
 Then **regenerate** — the check re-runs and matching findings clear.
 `dismiss_structural_finding({ finding_id, reason })` is the **last resort**: only
@@ -1018,8 +1035,8 @@ These are not the maintainer's opinion. They are the only finding class that is
 reading of the page — and they come with a `fix` field saying so. Exactly two
 things make one go away:
 
-1. **The documented artifact is wrong** → correct the section (regenerate, or
-   `direct_edit` if it is small and settled).
+1. **The documented artifact is wrong** → correct the section with a check
+   (`submit_checked_section`).
 2. **The page is not grounded on the file that defines it** → `add_source_hints`
    pointing at that file, then regenerate. The finding's own text asks for this
    in so many words — *"point this page at the right source file"* — and it is
@@ -1516,32 +1533,26 @@ detects that pattern:
 
 - `report_finding` returns **`not_converging_by_regeneration: true`** when you
   file on such a section. Don't `mark_for_regeneration` it.
-- `end_validation` returns **`direct_edit_recommended`**: the findings,
-  `ask_the_maintainer` (the question, written for someone who knows nothing of
+- `end_validation` returns **`correct_by_check`**: the findings,
+  `tell_the_maintainer` (what to say, written for someone who knows nothing of
   git2docs), and `instructions`.
 
 Then:
 
-1. **Ask the question.** Use your own words if you like, but keep it to one
-   yes/no question and keep git2docs' terms out of it (no "direct edit",
-   "freeze", "finding"). Example: *"Regenerating isn't converging for 22
-   sections: each rewrite fixes one error and introduces another. I already have
-   the correct answer for each, with the code that proves it. Shall I correct
-   them directly?"*
-2. **On yes:** call `approve_direct_edits({ finding_ids, maintainer_words })`
-   with their reply verbatim. That is their consent, recorded exactly as the
-   Findings page's button would. Don't send them to that page.
-3. `direct_edit` each section from the evidence you already hold, re-checking
-   the corrected text against the code before saving. Each edit closes its
-   approved findings.
-4. Run one short pass over the edited sections and close it **clean**. That is
-   what lets git2docs certify the release.
-5. **On no:** recommend `regenerate` as usual.
+1. **Correct each section with a check**: `submit_checked_section`, from the
+   evidence you already hold, re-checking the whole section against the code,
+   with the findings in `resolves`. No question first: a check freezes nothing,
+   so there is nothing to approve.
+2. **Tell the maintainer what you did**, in your own words and without
+   git2docs' terms (no "check", "freeze", "finding"). Example: *"Regenerating
+   wasn't converging for 22 sections: each rewrite fixed one error and
+   introduced another. I corrected them against the code instead, so they don't
+   need regenerating for this release."*
+3. Run one short pass over the corrected sections and close it **clean**. That
+   is what lets git2docs certify the release.
 
-Don't recommend `regenerate` for these sections while the question is
-unanswered. On a fixed release tag the freeze is harmless: the code under the
-frozen text cannot change. At the start of the next release, read
-`list_frozen_sections` and `reset_ownership` any section whose code moved.
+Don't recommend `regenerate` for these sections. `approve_direct_edits` and
+`direct_edit` are only for text no check of the code could produce.
 
 The same principle applies everywhere. If you find yourself writing "you could
 X, or Y, or Z" to a maintainer, pick the one that converges and ask about that.
@@ -1564,8 +1575,9 @@ What this changes for you:
   where your findings or the inputs you changed pointed. A new error somewhere
   else is rare now, and worth a product gap if you see one.
 - A finding the revision didn't fix comes back reopened. That, on inputs that
-  already state the right answer, is the case for a `direct_edit`. Re-rolling
-  is no longer the reason to edit directly.
+  already state the right answer, is the case for a check
+  (`submit_checked_section`). Re-rolling is no longer the reason to correct
+  directly.
 
 A whole-page regeneration is **all-or-nothing per page**: it rewrites every
 unfrozen section on every page it touches, not only the sections carrying
@@ -1592,8 +1604,9 @@ and another run put all of them back in play. Revising (above) removes most of
 that damage; the reasoning below still holds for a full regeneration into a new
 cohort, which drafts from scratch. This is why a pass can stop converging no matter how many times you
 regenerate: the count isn't falling because roughly as many new errors are minted
-each run as are fixed. **`direct_edit` is the cheaper instrument from that point
-on** — fix the sentence, leave everything correct alone.
+each run as are fixed. **A check is the cheaper instrument from that point
+on** — `submit_checked_section` fixes the sentence and leaves everything correct
+alone, without freezing it.
 
 `list_findings` returns **`regeneration_exposure`** so this is arithmetic rather
 than a feeling: how many sections a run would rewrite (`sections_rewritten`)
@@ -1611,7 +1624,7 @@ what that run still gets wrong. On one release an agent counted up to ten
 rewrites per section and proposed freezing 20 sections, in the same pass that
 fixed the repo docs, facts, hints and CLI surface behind those errors. Freezing
 then would have thrown the fixes away. `end_validation`'s
-`direct_edit_recommended` already follows this rule: it counts only rewrites on
+`correct_by_check` already follows this rule: it counts only rewrites on
 the page's current inputs, and leaves out sections with an input change queued.
 
 **Regenerate only when an input changed.** A rewrite works from the same inputs
@@ -1792,8 +1805,8 @@ honest is manufacturing a `clean` pass to make the panel advance — see below.
 
 ### If you fixed it yourself, confirm it before you recommend `lock`
 
-The common ending to a pass is: you filed findings, you fixed them with
-`direct_edit`, and the queue is empty. That pass is `findings_filed` — it is,
+The common ending to a pass is: you filed findings, you fixed them (with a
+check or a `direct_edit`), and the queue is empty. That pass is `findings_filed` — it is,
 you filed findings — and recommending `lock` there leaves the release in a
 state the maintainer reads as the product contradicting itself:
 
@@ -2013,8 +2026,9 @@ the two statements apart in your summary and make both.
   **the file plus `report_fact`**. Reserve `report_finding` → Apply for a genuine synthesis
   error over correct code. When you summarize, **recommend Apply LAST** — repo
   fixes + facts + one regen first, so one regeneration does the work of two.
-- **Prefer the sustaining fix.** Re-ground (`add_source_hints`) or capture a fact
-  over a frozen `direct_edit`; a `direct_edit` stops that section regenerating.
+- **Prefer the sustaining fix.** Re-ground (`add_source_hints`), capture a fact,
+  or correct with a check over a frozen `direct_edit`; a `direct_edit` stops that
+  section following the code, and a check does not.
 - **Don't spam.** One finding per real problem; dedupe. No stylistic nitpicks —
   only genuine inaccuracy or insufficiency.
 - **Clear what's fixed.** After a regen or a repo fix, re-check and
@@ -2030,7 +2044,7 @@ the two statements apart in your summary and make both.
   when no regeneration is in flight. Never open a session just to change what
   the maintainer's panel says.
 - **Confirm your own fixes.** A pass that files findings and then fixes them
-  with `direct_edit` ends `findings_filed`, so nothing has read the text you
+  ends `findings_filed`, so nothing has read the text you
   wrote. Before recommending `lock`, run one more short pass over what you
   changed and close it `clean` — or say in the reason that the fixes are
   unconfirmed.
