@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.39.1** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.40.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -385,8 +385,25 @@ fresh draft makes new errors elsewhere.
    > it, or reduce it to what the code settles. Add no new topics or steps and
    > do not restyle correct sentences.
 
+   Add to the brief, word for word:
+
+   > Read only what a claim needs. Find a literal with `grep -n` and read a
+   > range around the hit, not the whole file. Never read
+   > `docs/docsync-context.yaml` whole: grep it for the claim's literal or key
+   > (`grep -n -B2 -A8 '<literal>' docs/docsync-context.yaml`). Submit the
+   > section yourself with `submit_checked_section`, then reply with ONE line:
+   > the section, how many changes, and any refusal. Do not return the text.
+
    Use Opus for the check. In our measurements a Sonnet checker, a
    retrieval-only checker and a low-effort loop each lost most of the gain.
+
+   **Keep the pass cheap.** Cost is context re-read on every turn, not words
+   written. A subagent that loads a large file once pays for it again on each
+   of its later turns, and the facts file of a repo that has been through many
+   passes runs to tens of thousands of tokens (site-recovery 0.2.0: 230 KB,
+   and its check passes cost about 2.5 times their estimate). So the brief
+   above greps. Your own session dispatches and collects: it does not
+   read code, does not hold corrected text, and runs the subagents in batches.
 3. **`submit_checked_section({ section_id, base_hash, content, checked_at,
    changes, consulted, pass, resolves? })`**:
    - `content` — the full corrected section body. **Only** the body: never a
@@ -754,6 +771,13 @@ input, not the page:
   declared it, why, and when. Nothing re-checks these against the code. When you
   later find a line that contradicts one, it has become a `facts:` case: correct
   or remove it.
+- **A note is one or two sentences about the product.** What the code does
+  and the line that shows it. Not what a page once said, not instructions to
+  the writer ("Do NOT render this as…"), not the history of a correction: a
+  check now corrects the page itself, and every checker and every generation
+  reads the file. On site-recovery, notes grew to 87k characters across 281
+  facts, more than twice the values they explain. When you touch a fact whose
+  note runs longer, shorten it in the same edit.
 - **A note cites every line it relies on.** An anchored fact re-verifies its
   `match`, **not its `note`**. A note that describes behaviour from one line
   while the behaviour lives in three keeps grounding wrongly while its `match`
