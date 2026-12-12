@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.40.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.41.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -438,9 +438,15 @@ fresh draft makes new errors elsewhere.
    does not come back again.
 
 **What is still a finding:** a missing page or topic, a structural problem, a
-maintainer decision, a git2docs product gap, and an error that starts in the
-repo itself (a README or runbook that states it wrong) — correct the section now
-*and* report the repo error so the source gets fixed.
+maintainer decision, and a git2docs product gap. `report_finding` **refuses** the
+wrong-claim kinds (`inaccurate`, `outdated`, `contradicts_code`,
+`broken_example`, `misleading`) on any section you can check, with
+`refused: "check_it"`: correct it with `submit_checked_section` instead. Those
+kinds are accepted only on a section a person edited, which you may not write.
+`mark_for_regeneration` likewise refuses a wrong-claim finding as a reason.
+An error that starts in the repo itself (a README, runbook or comment that
+states it wrong): correct the section now with a check *and* fix that file in
+the repo, so the next draft does not copy it back.
 
 ## The validation loop (inside a session)
 
@@ -625,6 +631,11 @@ before any tool call. But first find out where the generator got it.
 
 ### Trace it first: where did the wrong claim come from?
 
+**Since 1.41.0 this applies to a section a person edited.** On every other
+section a wrong claim is corrected with a check, and `report_finding` refuses
+it. The trace still tells you whether the repo states the claim, so read on for
+that: a repo-stated error is fixed in the repo as well as in the section.
+
 Before you file anything, **check git2docs' own extracted surface first**
 (`get_page_claims`: the commands, flags, routes and fields git2docs parsed from
 the code). The prompt marks that surface authoritative and forbids anything it
@@ -745,6 +756,8 @@ stores grew to hundreds of entries nobody re-checked, and the right answers sat
 there unconfirmed while the pages kept repeating the errors.
 
 ### A slip is answered once
+
+(Only on a section a person edited; elsewhere the check corrects it.)
 
 A slip finding goes into its section's **next rewrite, whatever triggers it**
 (your finding, a fact change, a hint), and is used up there. You do not re-file
@@ -882,9 +895,8 @@ Using the right channel is the whole game — don't collapse everything into
   regeneration and a direct edit** for when it is simply the cheaper instrument.
   Never use it on anything the **code** decides — flags, signatures, endpoints,
   defaults, versions — fix the ground instead, or the section stops following the
-  code. Confirm with the user. Their yes in this conversation is enough:
-  record it with `approve_direct_edits` (see **Lead the maintainer to converged
-  docs**) rather than sending them to the Findings page. `reset_ownership` hands the section back to regen;
+  code. Confirm with the user. Their yes in this conversation is enough.
+  `reset_ownership` hands the section back to regen;
   **`list_frozen_sections`** is the register of every freeze you have made.
   **It closes the findings it was approved for.** A finding the maintainer
   approved for direct edit (`approved_for_edit: true` on `list_findings`)
@@ -1575,8 +1587,8 @@ Then:
 3. Run one short pass over the corrected sections and close it **clean**. That
    is what lets git2docs certify the release.
 
-Don't recommend `regenerate` for these sections. `approve_direct_edits` and
-`direct_edit` are only for text no check of the code could produce.
+Don't recommend `regenerate` for these sections. `direct_edit` is only for text
+no check of the code could produce.
 
 The same principle applies everywhere. If you find yourself writing "you could
 X, or Y, or Z" to a maintainer, pick the one that converges and ask about that.
