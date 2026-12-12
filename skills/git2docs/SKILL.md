@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.41.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.42.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -372,8 +372,13 @@ fresh draft makes new errors elsewhere.
    `never_checked`, `rewritten` (a revise run changed it), `inputs_changed` (a
    file a check consulted changed under it), or `needs_confirmation` (see 4).
 2. **Check each section in a context of its own** — a fresh subagent per
-   section, given the section text and a checkout at the listed `commit`. Long
-   sessions carry one section's conclusions into the next. The subagent's job:
+   **section**, never one per page, given the section's `section_id`, the
+   listed `commit` and a checkout at it. Long sessions carry one section's
+   conclusions into the next, and they are what makes a pass expensive (see
+   **Keep the pass cheap**). List with `with_text: false` so your own session
+   holds only ids, pages and reasons; the subagent fetches its own section with
+   `list_sections_to_check({ section_id })`, which returns its text and
+   `base_hash`. The subagent's job:
 
    > Go through the section claim by claim: every command, flag, path, name,
    > value, status, error text, condition, step order and statement of
@@ -387,8 +392,11 @@ fresh draft makes new errors elsewhere.
 
    Add to the brief, word for word:
 
+   > Fetch your section with `list_sections_to_check({ section_id })`.
    > Read only what a claim needs. Find a literal with `grep -n` and read a
-   > range around the hit, not the whole file. Never read
+   > range of at most about 80 lines around the hit with `sed -n`; never
+   > `cat` a source file. Run independent searches in one turn. Keep your
+   > context under about 80k tokens. Never read
    > `docs/docsync-context.yaml` whole: grep it for the claim's literal or key
    > (`grep -n -B2 -A8 '<literal>' docs/docsync-context.yaml`). Submit the
    > section yourself with `submit_checked_section`, then reply with ONE line:
@@ -398,12 +406,23 @@ fresh draft makes new errors elsewhere.
    retrieval-only checker and a low-effort loop each lost most of the gain.
 
    **Keep the pass cheap.** Cost is context re-read on every turn, not words
-   written. A subagent that loads a large file once pays for it again on each
-   of its later turns, and the facts file of a repo that has been through many
-   passes runs to tens of thousands of tokens (site-recovery 0.2.0: 230 KB,
-   and its check passes cost about 2.5 times their estimate). So the brief
-   above greps. Your own session dispatches and collects: it does not
-   read code, does not hold corrected text, and runs the subagents in batches.
+   written: each turn re-reads everything the context already holds, so a
+   context that keeps growing costs more per turn the longer it runs. Measured
+   on a 205-section release (December 2026): one subagent per page grew to
+   200–311k tokens over 90–180 turns, the dispatching session pulled every
+   section's text and reached 423k, and the pass cost $258. Three rules keep
+   each turn small:
+   - **One section per subagent.** Its context starts small and ends when the
+     section is submitted. Sharing a subagent across a page's sections to
+     save re-reading files costs far more than the re-reading.
+   - **Slices, not files.** `grep -n`, then `sed -n` a range. A whole source
+     file read once is paid for again on every later turn. The facts file of a
+     repo that has been through many passes runs to tens of thousands of
+     tokens (site-recovery 0.2.0: 230 KB): grep it, never read it.
+   - **A small dispatcher.** Your own session lists with `with_text: false`,
+     hands each subagent a `section_id`, and takes back one line. It does not
+     read code, does not hold section text or corrected text, and runs the
+     subagents in batches.
 3. **`submit_checked_section({ section_id, base_hash, content, checked_at,
    changes, consulted, pass, resolves? })`**:
    - `content` — the full corrected section body. **Only** the body: never a
@@ -435,7 +454,8 @@ fresh draft makes new errors elsewhere.
    (many code literals) brings it back once as `needs_confirmation`. Check it
    again in a **fresh** context, led by the first check's changes and assuming
    an error remains, and submit with `pass: "confirm"`. That pass is final; it
-   does not come back again.
+   does not come back again. Same rules: one section per subagent, fetched by
+   `section_id`, slices not files.
 
 **What is still a finding:** a missing page or topic, a structural problem, a
 maintainer decision, and a git2docs product gap. `report_finding` **refuses** the
