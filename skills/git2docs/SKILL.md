@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.42.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.43.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -398,9 +398,20 @@ fresh draft makes new errors elsewhere.
    > `cat` a source file. Run independent searches in one turn. Keep your
    > context under about 80k tokens. Never read
    > `docs/docsync-context.yaml` whole: grep it for the claim's literal or key
-   > (`grep -n -B2 -A8 '<literal>' docs/docsync-context.yaml`). Submit the
-   > section yourself with `submit_checked_section`, then reply with ONE line:
-   > the section, how many changes, and any refusal. Do not return the text.
+   > (`grep -n -B2 -A8 '<literal>' docs/docsync-context.yaml`).
+   > If the fetch returns `figure_claims`, the section has a generated figure:
+   > check those claims too, and list each wrong one in `figure_changes`
+   > (`claim`, `correction`, `evidence` as `path:line`). The figure is then
+   > withdrawn and the corrected diagram in your text renders instead, so
+   > correct the section's mermaid as well.
+   > If it returns `open_findings`: correct a wrong-claim finding and name it
+   > in `resolves`. A `missing_topic` or `insufficient` finding with
+   > `rewritten: true` was rewritten by a regeneration and waits for you: if
+   > the section now covers it, name it in `resolves`, even with the text
+   > unchanged; if not, leave it open. Add no topic or step yourself.
+   > Submit the section yourself with `submit_checked_section`, then reply with
+   > ONE line: the section, how many changes, any finding still open, and any
+   > refusal. Do not return the text.
 
    Use Opus for the check. In our measurements a Sonnet checker, a
    retrieval-only checker and a low-effort loop each lost most of the gain.
@@ -463,6 +474,13 @@ wrong-claim kinds (`inaccurate`, `outdated`, `contradicts_code`,
 `broken_example`, `misleading`) on any section you can check, with
 `refused: "check_it"`: correct it with `submit_checked_section` instead. Those
 kinds are accepted only on a section a person edited, which you may not write.
+
+**A topic finding closes on a check, not on a rewrite.** After a regeneration,
+a `missing_topic` or `insufficient` finding on a section comes back **open**
+(`rewritten: true`), because a rewrite that changed the section is not
+evidence it added the topic. The section's next check closes it through
+`resolves` if the topic is now there, or leaves it open if it is not. If a
+rewrite still leaves it out, tell the maintainer; do not keep regenerating.
 `mark_for_regeneration` likewise refuses a wrong-claim finding as a reason.
 An error that starts in the repo itself (a README, runbook or comment that
 states it wrong): correct the section now with a check *and* fix that file in
@@ -515,7 +533,7 @@ not inferred from silence.
      extractor coverage gap, not a per-page finding). Heed the completeness
      warnings — treat the surface as a checklist, not gospel. If the page ships
      a figure, **`diagram_claims`** lists what it asserts — verify those exactly
-     as you verify a sentence.
+     as you verify a sentence, in the section's check (`figure_changes`).
    - **`get_page`** — full Markdown plus the `section_id`s you need to report,
      and grounding signals. If a page makes code claims but `grounded_in_code` is
      `false` (its hints are all prose — README/design docs) or
@@ -1027,9 +1045,12 @@ to make about each.
 
 **Correctness** — from `claims` (also on `get_page_claims` as `diagram_claims`).
 These are sentences the figure asserts: what a box is, where it sits, what
-connects to what. Verify them against the code and `report_finding` on the
-section id with an ordinary kind when one is wrong. Nothing distinguishes these
-from a wrong sentence except that the reader cannot see they were claimed.
+connects to what. Verify them in the section's check: list a wrong one in
+`submit_checked_section` `figure_changes` with its evidence. The generated
+figure is withdrawn and the diagram in the checked text renders instead; the
+maintainer can regenerate a styled figure from it. `report_finding` refuses a
+wrong claim on a section you can check, figures included. An **uploaded**
+figure (a person made it) is refused there too: tell the maintainer.
 
 **Composition** — from `structure`, the declaration the figure was drawn from.
 File it with `kind: "composition"`: the wrong form (a sequence wearing a
