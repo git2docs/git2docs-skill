@@ -388,7 +388,12 @@ fresh draft makes new errors elsewhere.
    been checked at this version's commit, riskiest first, each with its text,
    a `base_hash` and the `pass` to submit it as. `why` says why it is listed:
    `never_checked`, `rewritten` (a revise run changed it), `inputs_changed` (a
-   file a check consulted changed under it), or `needs_confirmation` (see 4).
+   file a check consulted changed under it), `inputs_not_compared` (git2docs
+   could not diff the code its check consulted, so it is checked again), or
+   `needs_confirmation` (see 4). Where version inheritance is on for the repo,
+   a new version does not list a section whose text, inputs and consulted code
+   are unchanged since the previous release checked it: that check carries,
+   and the certificate says which release it came from.
 2. **Check each section in a context of its own** — a fresh subagent per
    **section**, never one per page, given the section's `section_id`, the
    listed `commit` and a checkout at it. Long sessions carry one section's
