@@ -678,6 +678,19 @@ decide every flag on that section at once:
   evidence is refused. Dismissals are published, with their evidence, on the
   certificate — dismiss only what you can show.
 
+A section `add_section` queued that has not been generated yet is its own flag,
+`new_section` (no `section_id` yet: decide it by `recommendation_id`):
+
+- **`add`** keeps it; the page joins the set and the next run writes it.
+- **`drop`** withdraws it: a one-line `note` saying where the topic now lives
+  (a check wrote it into an existing section) or why it is not wanted. No
+  evidence; it is not a claim about the code. **Never leave a queued section
+  you no longer want**: until it is dropped the page stays out of date and the
+  maintainer is told to regenerate it.
+
+Once every flag on a page is decided and none was added, the page is no longer
+out of date; the decision response lists it under `pages_cleared`.
+
 **An empty set is the goal.** A pass with nothing to declare and nothing
 undecided, after the last run wrote everything the set named, is the pass that
 can close `clean` and earn the certificate. Until then the loop is: declare,
