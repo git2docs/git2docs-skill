@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.43.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.44.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -223,6 +223,24 @@ layout), never from the version numbers. **Omit the block entirely when releases
 are linear:** an absent block means "use the default", which is already right
 there, and a block written from version order alone would replace a default
 that works with a guess that looks authoritative.
+
+A new version's docs build on the release it follows, along its **release
+line**: git2docs carries what it can from that release (pinned source hints,
+maintainer grants) instead of from whichever version was synced last. A semver
+tag's line defaults to its major
+(`1.x`). Only when the repo maintains two lines inside one major (1.4.x beside
+1.5.x) add `line:` to those entries, so 1.4.3 inherits from 1.4.2 and not from
+1.5.0:
+
+```yaml
+releases:
+  v1.4.3:
+    predecessor: v1.4.2
+    line: 1.4.x
+```
+
+A branch-like version (`main`, a feature branch) inherits nothing; only a
+declared predecessor, or one between two semver tags, is followed.
 
 **Re-read what you wrote, before you commit it.** A fact whose anchor does not
 resolve is **dropped silently** at generation time — nothing warns, and it
