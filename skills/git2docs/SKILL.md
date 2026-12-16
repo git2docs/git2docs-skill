@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.43.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.44.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -224,6 +224,24 @@ are linear:** an absent block means "use the default", which is already right
 there, and a block written from version order alone would replace a default
 that works with a guess that looks authoritative.
 
+A new version's docs build on the release it follows, along its **release
+line**: git2docs carries what it can from that release (pinned source hints,
+maintainer grants) instead of from whichever version was synced last. A semver
+tag's line defaults to its major
+(`1.x`). Only when the repo maintains two lines inside one major (1.4.x beside
+1.5.x) add `line:` to those entries, so 1.4.3 inherits from 1.4.2 and not from
+1.5.0:
+
+```yaml
+releases:
+  v1.4.3:
+    predecessor: v1.4.2
+    line: 1.4.x
+```
+
+A branch-like version (`main`, a feature branch) inherits nothing; only a
+declared predecessor, or one between two semver tags, is followed.
+
 **Re-read what you wrote, before you commit it.** A fact whose anchor does not
 resolve is **dropped silently** at generation time — nothing warns, and it
 simply never grounds. On a first generation there is no previous version to
@@ -370,7 +388,12 @@ fresh draft makes new errors elsewhere.
    been checked at this version's commit, riskiest first, each with its text,
    a `base_hash` and the `pass` to submit it as. `why` says why it is listed:
    `never_checked`, `rewritten` (a revise run changed it), `inputs_changed` (a
-   file a check consulted changed under it), or `needs_confirmation` (see 4).
+   file a check consulted changed under it), `inputs_not_compared` (git2docs
+   could not diff the code its check consulted, so it is checked again), or
+   `needs_confirmation` (see 4). Where version inheritance is on for the repo,
+   a new version does not list a section whose text, inputs and consulted code
+   are unchanged since the previous release checked it: that check carries,
+   and the certificate says which release it came from.
 2. **Check each section in a context of its own** — a fresh subagent per
    **section**, never one per page, given the section's `section_id`, the
    listed `commit` and a checkout at it. Long sessions carry one section's
@@ -654,6 +677,19 @@ decide every flag on that section at once:
   fact_key }` naming a fact in force that makes the flag moot. A reason with no
   evidence is refused. Dismissals are published, with their evidence, on the
   certificate — dismiss only what you can show.
+
+A section `add_section` queued that has not been generated yet is its own flag,
+`new_section` (no `section_id` yet: decide it by `recommendation_id`):
+
+- **`add`** keeps it; the page joins the set and the next run writes it.
+- **`drop`** withdraws it: a one-line `note` saying where the topic now lives
+  (a check wrote it into an existing section) or why it is not wanted. No
+  evidence; it is not a claim about the code. **Never leave a queued section
+  you no longer want**: until it is dropped the page stays out of date and the
+  maintainer is told to regenerate it.
+
+Once every flag on a page is decided and none was added, the page is no longer
+out of date; the decision response lists it under `pages_cleared`.
 
 **An empty set is the goal.** A pass with nothing to declare and nothing
 undecided, after the last run wrote everything the set named, is the pass that
@@ -1756,6 +1792,22 @@ recomputed, and recomputing it puts every finding and every freeze you hold at
 risk for nothing. An overloaded page that must be split is a structural
 problem, and there `replan` is the instrument; say so to the maintainer, and
 say what is outstanding before they run it.
+
+**Name the option the way the maintainer sees it.** `replan`, `all`, "resync"
+and "the declared set" are this skill's words; the maintainer never sees them.
+They pick from the **Regenerate** panel on the **Findings** page, whose options
+read:
+
+| Mode | The option, as the panel labels it |
+|---|---|
+| the declared set | **Only the sections the agent declared** |
+| one page / changed pages | **Only the pages that changed** |
+| `all` | **Every page** |
+| `replan` | **Every page, and reconsider the structure** |
+
+So write "on the Findings page, press Regenerate and choose **Every page, and
+reconsider the structure**", never "run a replan". Quote the label exactly, and
+say in one clause why that option and not a cheaper one.
 
 Two related facts worth knowing, because maintainers ask:
 
