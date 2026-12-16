@@ -1793,6 +1793,22 @@ risk for nothing. An overloaded page that must be split is a structural
 problem, and there `replan` is the instrument; say so to the maintainer, and
 say what is outstanding before they run it.
 
+**Name the option the way the maintainer sees it.** `replan`, `all`, "resync"
+and "the declared set" are this skill's words; the maintainer never sees them.
+They pick from the **Regenerate** panel on the **Findings** page, whose options
+read:
+
+| Mode | The option, as the panel labels it |
+|---|---|
+| the declared set | **Only the sections the agent declared** |
+| one page / changed pages | **Only the pages that changed** |
+| `all` | **Every page** |
+| `replan` | **Every page, and reconsider the structure** |
+
+So write "on the Findings page, press Regenerate and choose **Every page, and
+reconsider the structure**", never "run a replan". Quote the label exactly, and
+say in one clause why that option and not a cheaper one.
+
 Two related facts worth knowing, because maintainers ask:
 
 - **Re-cutting a tag is safe by itself.** No generation reads a stored commit;
