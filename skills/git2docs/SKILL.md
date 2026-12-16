@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.44.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.45.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -1168,9 +1168,26 @@ see it — a flag inherited from a parent command, a framework we do not parse �
 then `dismiss_structural_finding` on the underlying Tier-0 finding, plus
 `report_product_gap` for the extractor itself. The automated check is DERIVED
 from that structural finding, so dismissing it stops the check from being filed
-again **and closes the one that is open**. "Confirmed" means you RAN it: build
-the tool at the release commit and run the command, then put what you ran in the
-reason. Until 2026-12 the open check stayed open on any section that was not
+again **and closes the one that is open**. "Confirmed" means proof, not a re-read,
+and what counts as proof depends on the artifact:
+
+- **A CLI command or flag:** you RAN it. Build the tool at the release commit and
+  run the command (or its `--help`), then put what you ran in the reason.
+- **An HTTP route:** the routing code is the proof; you do not need a running
+  server. Trace the documented path from the root URL config down to the handler,
+  one `file:line` per hop: every mount and prefix (`include()`, routers,
+  blueprints, sub-routers) and the method the handler accepts. The reason is that
+  chain, e.g. `app/urls.py:36 mounts api/v1/ → api/urls/v1.py:66 flags/ →
+  FlagsView.get`. A path you cannot trace hop by hop is not confirmed.
+- **A command passed through a wrapper** (`make target opts='…'`, an npm script):
+  cite the wrapper line that passes the arguments through and the parser that
+  accepts them.
+
+Do not leave a check you have proved this way open "until git2docs replies". It
+holds the certificate, and the maintainer has no better evidence than yours.
+Dismiss it and say so in your report.
+
+Until 2026-12 the open check stayed open on any section that was not
 going to be regenerated (a direct edit, for example), which alone could keep a
 release from being certified.
 
