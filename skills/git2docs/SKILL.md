@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.45.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.46.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -261,6 +261,47 @@ git2docs already extracts them.
 > Same canonical text git2docs serves from `get_facts`. Keep it in sync with
 > `DOCSYNC_CONTEXT_FACTS_PROMPT` (`packages/db/src/onboarding.ts` in the git2docs
 > repo).
+
+## Recommend a blueprint — the maintainer applies it
+
+A blueprint sets two things: the doc structure the planner starts from, and the
+code surfaces that count as the product's primary API. The maintainer picks it in
+the repo's **Configuration** panel. You can't set it, and no MCP tool reports it.
+What you can do is read the repo and say which one fits, by its slug, with one
+line of evidence from the code.
+
+| Slug | For | Starts the docs with |
+|---|---|---|
+| `api-service` | A server whose product is its HTTP / GraphQL / gRPC API (Express, Fastify, NestJS, FastAPI, Django REST Framework, Spring, …) | Intended audience, Getting started, Authentication, API reference, Errors & status codes, Common workflows |
+| `cli-tool` | A command-line tool driven by commands, flags and environment variables | Getting started, Command reference, Common workflows, Scripting & automation, Troubleshooting |
+| `library-sdk` | A package other code imports | Installation, Quick start, API reference, Guides & recipes, Versioning & compatibility |
+| `service-infra` | Helm charts, Terraform / IaC, deployable services run by an operator | Overview, Installation & deployment, Configuration, Operations & runbooks, Troubleshooting |
+| `kubernetes-operator` | A CRD-driven controller **whose code is in this repo** (controller-runtime, Kubebuilder, Operator SDK) | Architecture, CRD reference, Getting started, kubectl & RBAC, Troubleshooting |
+| `openstack-service` | A Keystone-registered OpenStack service (oslo.config, CLI plugin, REST / Python APIs) | Keystone registration, Configuration & policy, Endpoints, API reference, CLI plugin |
+| `diataxis` | Any product, written in the four Diátaxis modes | Tutorials, How-to guides, Reference, Explanation |
+| `general-product` | Nothing above fits cleanly | Intended audience, Getting started, Key concepts, Guides, Reference, Troubleshooting |
+
+**Pick by what the repo's own code is, not by what it mentions.** A platform that
+documents an install of its Kubernetes operator, but has none of the operator's
+code, is not `kubernetes-operator`. A product with a server and a web UI whose
+public contract is the API is `api-service`.
+
+**When to recommend one:**
+
+- **Before the first generation, while bootstrapping.** End your report with the
+  slug you recommend and why.
+- **When the blueprint is wrong.** A generation's events warn that "Your config
+  references N paths that do not exist in this repository". That usually means
+  the blueprint's paths came from another kind of product. Pages about things
+  the repo doesn't contain, such as controllers in an application repo, mean the
+  same.
+
+**Tell the maintainer what applying one costs.** Applying a blueprint replaces
+the repo's current configuration. A configuration they've edited by hand is
+lost, and the next generation replans the docs.
+
+> Keep this table in sync with `BLUEPRINTS` (`apps/web/lib/blueprints.ts` in the
+> git2docs repo).
 
 ## One-time setup
 
