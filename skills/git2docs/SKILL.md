@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.46.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.47.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -50,7 +50,7 @@ strings the documentation must get right that a generator cannot extract from
 code. Create the file if it doesn't exist; **keep any existing product/sections
 config in it.**
 
-**What this file is actually parsed for.** Four blocks are read structurally,
+**What this file is actually parsed for.** Five blocks are read structurally,
 and nothing else is:
 
 - **`facts:`** — anchored facts. Re-resolved against the real source on every
@@ -61,6 +61,8 @@ and nothing else is:
 - **`releases:`** — the release lineage, because `previous_tag` is a
   chronological shift register and cannot be trusted to name the semantic
   predecessor.
+- **`features:`** — corrections to the feature inventory, which decides which
+  features get a page of their own (below).
 - **`constraints:`** — a list of plain sentences, rendered into **every page's**
   prompt under "Hard constraints — never state the opposite of these". This
   said "three blocks" until 2026-11-26 and omitted this one, which is wrong in
@@ -242,6 +244,36 @@ releases:
 A branch-like version (`main`, a feature branch) inherits nothing; only a
 declared predecessor, or one between two semver tags, is followed.
 
+**Features: correct the list only where the code gets it wrong.** git2docs
+gives every feature the code registers a page, or a section of its group's
+page, and groups them into a compact table of contents. A Django project's
+features come from `INSTALLED_APPS`; any other repo's from its API route groups
+(`/api/v1/secrets/…` is *Secrets*), top-level CLI commands and CRDs. Where that
+list is wrong for a user, say so with a `features:` block:
+
+```yaml
+features:
+  - key: features.workflows          # the code's own name for it
+    title: Change requests and scheduled changes
+  - key: sales_dashboard
+    internal: true
+    why: Staff-only admin UI, not part of the product
+  - key: segments
+    merge: [segment_membership]      # one feature to a user, two modules in the code
+  - key: integrations.slack
+    group: Developer tools           # where it sits in the table of contents
+  - key: billing                     # a feature the extractor cannot see
+    title: Billing
+    modules: [api/organisations/chargebee]
+```
+
+For a framework git2docs has no feature extractor for, this block **is** the
+feature list: name each feature a user would look for, with the directories that
+implement it. Omit the block if the registered list is already right. Once MCP
+is connected, `list_coverage_gaps` leads with the features that have no page;
+a feature listed there that is not user-facing gets `internal: true` here, not
+a finding.
+
 **Re-read what you wrote, before you commit it.** A fact whose anchor does not
 resolve is **dropped silently** at generation time — nothing warns, and it
 simply never grounds. On a first generation there is no previous version to
@@ -266,9 +298,10 @@ git2docs already extracts them.
 
 A blueprint sets two things: the doc structure the planner starts from, and the
 code surfaces that count as the product's primary API. The maintainer picks it in
-the repo's **Configuration** panel. You can't set it, and no MCP tool reports it.
-What you can do is read the repo and say which one fits, by its slug, with one
-line of evidence from the code.
+the repo's **Configuration** panel. You can't set it. `get_status` reports the
+applied one (`blueprint.applied`) and any recommendation still waiting on the
+maintainer (`blueprint.proposal`). Read the repo and say which one fits, by its
+slug, with one line of evidence from the code.
 
 | Slug | For | Starts the docs with |
 |---|---|---|
@@ -278,13 +311,15 @@ line of evidence from the code.
 | `service-infra` | Helm charts, Terraform / IaC, deployable services run by an operator | Overview, Installation & deployment, Configuration, Operations & runbooks, Troubleshooting |
 | `kubernetes-operator` | A CRD-driven controller **whose code is in this repo** (controller-runtime, Kubebuilder, Operator SDK) | Architecture, CRD reference, Getting started, kubectl & RBAC, Troubleshooting |
 | `openstack-service` | A Keystone-registered OpenStack service (oslo.config, CLI plugin, REST / Python APIs) | Keystone registration, Configuration & policy, Endpoints, API reference, CLI plugin |
+| `product-platform` | A self-hostable product with a server, a UI, SDKs and integrations, that users mostly **operate** rather than call (feature flags, secrets, analytics, observability platforms) | Getting started, Core concepts, a page per feature in the code, Integrations, Administration & security, Self-hosting & deployment, API reference |
 | `diataxis` | Any product, written in the four Diátaxis modes | Tutorials, How-to guides, Reference, Explanation |
 | `general-product` | Nothing above fits cleanly | Intended audience, Getting started, Key concepts, Guides, Reference, Troubleshooting |
 
 **Pick by what the repo's own code is, not by what it mentions.** A platform that
 documents an install of its Kubernetes operator, but has none of the operator's
 code, is not `kubernetes-operator`. A product with a server and a web UI whose
-public contract is the API is `api-service`.
+public contract is the API is `api-service`; one whose users work in its UI and
+reach the API only for automation is `product-platform`.
 
 **When to recommend one:**
 
@@ -296,9 +331,21 @@ public contract is the API is `api-service`.
   the repo doesn't contain, such as controllers in an application repo, mean the
   same.
 
-**Tell the maintainer what applying one costs.** Applying a blueprint replaces
-the repo's current configuration. A configuration they've edited by hand is
-lost, and the next generation replans the docs.
+**Over MCP, record it with `propose_blueprint({ slug, evidence })`.** The
+evidence is one sentence with a `path:line` the maintainer can check. It
+changes nothing by itself: the maintainer sees it on the Findings page and applies
+or dismisses it. Do not regenerate or rewrite the configuration toward it
+yourself. If they dismissed that blueprint, the tool refuses a second proposal;
+take new evidence to the maintainer directly. While bootstrapping, without MCP,
+put the slug and the evidence in your report instead.
+
+**Tell the maintainer what applying one costs.** The tool's reply says it:
+applying replaces the repo's current configuration, a configuration they've
+edited by hand is lost, and the next generation replans the docs.
+
+**When none fits, say so to git2docs.** Do not settle for the nearest one or for
+`general-product`: call `report_product_gap` naming the kind of product and
+what its docs should lead with. That is how a missing blueprint gets built.
 
 > Keep this table in sync with `BLUEPRINTS` (`apps/web/lib/blueprints.ts` in the
 > git2docs repo).
