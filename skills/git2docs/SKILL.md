@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.47.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.47.1** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -637,8 +637,13 @@ not inferred from silence.
    not generated yet, and worth setting guidance and source hints on now.
 
    For each page you are validating:
-   - **`get_page_claims`** — the checkable surface the extractors parsed. Read
-     `extracted_kinds`: where a kind is **present**, verify the docs against it;
+   - **`get_page_claims`** — the checkable surface the extractors parsed.
+     Call it **with the page's `space_slug` and `page_slug`**: you get what was
+     extracted from the directories that page was written from. For a claim
+     outside them, call again with **`query`** — the setting, route path, flag
+     or error name the claim uses. If `next_offset` is set, there is more; call
+     again with it. Called with no scope on a large repository it returns an
+     index, not the items. Read `extracted_kinds`: where a kind is **present**, verify the docs against it;
      where a kind is **absent**, those docs have no backing surface — check the
      code directly and file a **product gap** (a whole missing kind is an
      extractor coverage gap, not a per-page finding). Heed the completeness
@@ -843,7 +848,9 @@ an agent briefed five checkers without it, and all five filed untraced
 findings. Give each a brief that includes, word for word:
 
 > Before reporting any wrong claim, check whether git2docs' extracted surface
-> (get_page_claims) lacks or contradicts what settles it; search the repository
+> (get_page_claims with the page's space_slug and page_slug, then with `query`
+> set to the claim's setting, route, flag or error name) lacks or contradicts
+> what settles it; search the repository
 > for the claim's own words (README, docs/, CLI help, printed messages,
 > comments) and note every path:line that states it; and check whether the
 > page's sources contain the code that settles it. Report the search terms, the
