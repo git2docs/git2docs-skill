@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.47.1** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.48.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -650,6 +650,29 @@ not inferred from silence.
      warnings — treat the surface as a checklist, not gospel. If the page ships
      a figure, **`diagram_claims`** lists what it asserts — verify those exactly
      as you verify a sentence, in the section's check (`figure_changes`).
+
+     What a kind carries, where the code declares it (absent means not read,
+     never "none"):
+     - **api** routes: `auth` — the route's authentication classes and
+       permission classes (with `action_map`, the permission key an action map
+       gives this action), each with its source line, or `*_unknown` with the
+       reason; `auth_schemes` (once per surface) — the header, `Authorization`
+       keyword or cookie each authentication class reads. `query_params` with
+       `required` and `enum`; `body_schema` with required fields, `enum` and
+       `readOnly`; `response_codes` schemas, where a paginated list is wrapped
+       as `count` / `next` / `previous` / `results`. Check documented headers,
+       keywords, required parameters and example values against these.
+       Two limits: `action_map` is the map's entry, not proof the class
+       enforces it — read the permission class before stating a requirement;
+       and `query_params` is not exhaustive (a serializer or service can read
+       the query string), so an unlisted parameter is not proof it doesn't
+       exist — check the code before calling it wrong.
+     - **config** (Django settings): each setting's `env` var, `type`,
+       `default`, `required`, and `derived` (the expression behind a computed
+       value, never evaluated).
+     - **errors**: `httpStatus`, `code` (the class's own `default_code`),
+       `api: true` when DRF renders it as a response, and `raised: false` when
+       nothing raises it — don't document those as errors a user can get.
    - **`get_page`** — full Markdown plus the `section_id`s you need to report,
      and grounding signals. If a page makes code claims but `grounded_in_code` is
      `false` (its hints are all prose — README/design docs) or
