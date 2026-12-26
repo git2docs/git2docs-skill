@@ -16,7 +16,7 @@ description: >-
 
 # git2docs — validate your docs and keep them true to the code
 
-**Skill version: 1.48.0** — send this as `skill_version` on `begin_validation`.
+**Skill version: 1.49.0** — send this as `skill_version` on `begin_validation`.
 It is the only way anyone can tell which guidance you are actually following.
 
 You are the maintainer's **own** agent. You have their codebase and can run
@@ -2066,6 +2066,32 @@ You may recommend `lock` with a `findings_filed` verdict. The two are
 independent: you filed findings AND you think none of them is worth acting on
 before this release ships. That combination is common and honest. What is not
 honest is manufacturing a `clean` pass to make the panel advance — see below.
+
+### A lock earns the certificate only when nothing blocks it
+
+`end_validation` returns **`certificate_blocked_by`** when locking would NOT
+issue a certificate: open or applied findings, failing structural checks,
+open automated checks, an undecided recommendation. Read it before you
+recommend `lock`. On flagsmith an agent called four open automated checks
+"harmless", recommended `lock`, and the maintainer locked and got no
+certificate and no idea why.
+
+1. **Clear what you can prove.** A check or finding you have confirmed is a
+   false positive (proof as in **Automated checks**: a command you ran, a route
+   traced hop by hop) is yours to close: `dismiss_structural_finding` with that
+   proof as the reason. Do it before you end the pass, not after the lock.
+2. **Name what only the maintainer can clear.** If anything remains, still
+   recommend `lock` if that is your call, but `recommendation_reason` must say
+   that locking will not certify yet, list each blocker, and say where it
+   clears: open findings and automated checks on **Findings** (each has
+   Dismiss), structural checks on **Triage → Review structural**.
+3. **Never call a blocker harmless without saying it blocks.** "Four findings
+   remain, all false positives" is wrong if they are open; say "four open
+   automated checks still block the certificate; dismiss them on Findings".
+
+Once the last blocker clears on a locked release, the certificate issues
+itself (the next time the hub loads). Do not tell the maintainer to unlock and
+lock again.
 
 ### If you fixed it yourself, confirm it before you recommend `lock`
 
